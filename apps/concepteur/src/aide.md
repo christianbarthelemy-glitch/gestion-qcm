@@ -23,7 +23,20 @@ Les bases ouvertes sont rouvertes au démarrage suivant.
 4. Ajoutez si besoin des images PNG ou JPEG (5 Mo au plus) à l'énoncé et à chaque proposition.
 5. « Enregistrer » : une question incomplète est refusée et la liste de ce qui manque s'affiche.
 
-Une question désactivée reste dans la base mais n'est plus jamais tirée ni exportée. Quand plusieurs bases sont ouvertes, une colonne « Base » indique d'où vient chaque question.
+### Plusieurs lignes et code
+
+L'énoncé, chaque proposition et l'explication peuvent tenir sur plusieurs lignes (touche Entrée). Une ligne vide sépare deux paragraphes. Un paragraphe de plusieurs lignes, ou qui commence par une espace, est considéré comme du **code** : il s'affiche en police à chasse fixe, avec ses retours à la ligne et son indentation, à l'écran comme dans les PDF. Séparez donc la phrase du code par une ligne vide :
+
+```
+Qu'affiche ce programme ?
+
+for i in range(3):
+    print(i)
+```
+
+Indentez avec des espaces (une tabulation compte pour 4 espaces). Dans les PDF, ≤ ≥ ≠ → ← s'écrivent <= >= != -> <-.
+
+Une question désactivée reste dans la base mais n'est plus jamais tirée ni exportée. Quand plusieurs bases sont ouvertes, une étiquette sous l'énoncé indique d'où vient chaque question.
 
 L'onglet **Bilan** compte les questions actives par domaine et par niveau, toutes bases ouvertes réunies.
 

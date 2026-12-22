@@ -5,6 +5,8 @@
 - **Les tirages utilisent toutes les bases ouvertes** : « Tester comme un candidat », sujets PDF et paquets candidat. Une question présente dans plusieurs bases n'est tirée qu'une fois.
 - **Sujets PDF** : les questions sont d'abord tirées, puis réordonnées par glisser-déposer (ou avec les flèches) avant la création du sujet.
 
+- **Textes sur plusieurs lignes et code** : énoncés, propositions et explications peuvent tenir sur plusieurs lignes. Un paragraphe de plusieurs lignes (séparé de la phrase par une ligne vide) ou qui commence par une espace s'affiche en police à chasse fixe avec son indentation, à l'écran comme dans les PDF.
+
 Les bases de questions et les paquets de la version 0.1 restent compatibles.
 
 ## Windows (10 et 11)

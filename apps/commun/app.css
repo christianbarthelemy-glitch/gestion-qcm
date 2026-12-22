@@ -11,6 +11,7 @@
   --danger: #b3261e;
   --danger-clair: #fbe9e7;
   --rayon: 8px;
+  --police-code: "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Liberation Mono", ui-monospace, monospace;
   font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   font-size: 14px;
   color: var(--texte);

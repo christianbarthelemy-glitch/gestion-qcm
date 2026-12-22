@@ -1,6 +1,7 @@
-//! Polices intégrées aux PDF : Liberation Sans, normale et grasse (licence SIL OFL 1.1,
-//! voir `polices/LICENCE-OFL.txt`). Elles ont les mêmes largeurs qu'Arial, et le sujet
-//! s'affiche et s'imprime à l'identique sur tous les postes, même sans ces polices.
+//! Polices intégrées aux PDF : Liberation Sans, normale et grasse, et Liberation Mono pour
+//! le code (licence SIL OFL 1.1, voir `polices/LICENCE-OFL.txt`). Elles ont les mêmes
+//! largeurs qu'Arial et Courier New, et le sujet s'affiche et s'imprime à l'identique sur
+//! tous les postes, même sans ces polices.
 //!
 //! Elles sont utilisées en codage WinAnsi (Windows-1252), y compris pour le texte que le
 //! candidat saisit dans les champs du formulaire.
@@ -23,24 +24,43 @@ pub struct Police {
     pub boite: [f32; 4],
 }
 
+/// Les trois polices d'un sujet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Style {
+    Normal,
+    Gras,
+    /// Chasse fixe, pour le code.
+    Code,
+}
+
+impl Style {
+    pub const TOUS: [Style; 3] = [Style::Normal, Style::Gras, Style::Code];
+}
+
 static NORMALE: OnceLock<Police> = OnceLock::new();
 static GRASSE: OnceLock<Police> = OnceLock::new();
+static CODE: OnceLock<Police> = OnceLock::new();
 
-pub fn police(gras: bool) -> &'static Police {
-    if gras {
-        GRASSE.get_or_init(|| {
+pub fn police(style: Style) -> &'static Police {
+    match style {
+        Style::Gras => GRASSE.get_or_init(|| {
             charger(
                 "LiberationSans-Bold",
                 include_bytes!("../polices/LiberationSans-Bold.ttf"),
             )
-        })
-    } else {
-        NORMALE.get_or_init(|| {
+        }),
+        Style::Normal => NORMALE.get_or_init(|| {
             charger(
                 "LiberationSans",
                 include_bytes!("../polices/LiberationSans-Regular.ttf"),
             )
-        })
+        }),
+        Style::Code => CODE.get_or_init(|| {
+            charger(
+                "LiberationMono",
+                include_bytes!("../polices/LiberationMono-Regular.ttf"),
+            )
+        }),
     }
 }
 
@@ -81,12 +101,15 @@ mod tests {
 
     #[test]
     fn largeurs_identiques_a_arial() {
-        let n = police(false);
+        let n = police(Style::Normal);
         assert_eq!(n.largeurs[b'a' as usize], 556);
         assert_eq!(n.largeurs[b' ' as usize], 278);
         assert_eq!(n.largeurs[0xe9], 556, "é");
         assert_eq!(n.largeurs[0x80], 556, "€");
-        assert_eq!(police(true).largeurs[b'W' as usize], 944);
+        assert_eq!(police(Style::Gras).largeurs[b'W' as usize], 944);
+        let code = police(Style::Code);
+        assert_eq!(code.largeurs[b'i' as usize], 600);
+        assert_eq!(code.largeurs[b'W' as usize], 600);
         assert!(n.ascendante > 800.0 && n.descendante < -150.0);
     }
 }

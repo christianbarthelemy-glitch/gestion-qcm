@@ -1,4 +1,4 @@
-Polices Liberation Sans 2.1.5 (non modifiées), intégrées aux PDF produits par le Concepteur.
+Polices Liberation Sans 2.1.5 et Liberation Mono 2.1.5 (non modifiées), intégrées aux PDF produits par le Concepteur.
 Source : https://github.com/liberationfonts/liberation-fonts
 
 Files: *

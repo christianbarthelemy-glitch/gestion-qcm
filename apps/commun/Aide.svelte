@@ -96,6 +96,18 @@
     padding: 1px 4px;
     border-radius: 4px;
   }
+  .contenu :global(pre) {
+    background: rgba(127, 127, 127, 0.1);
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-family: var(--police-code);
+    font-size: 13px;
+    overflow-x: auto;
+  }
+  .contenu :global(pre code) {
+    background: none;
+    padding: 0;
+  }
   .contenu :global(table) {
     border-collapse: collapse;
     margin: 8px 0;

@@ -83,8 +83,17 @@ fn serie() -> Vec<Question> {
     qs[1].reponses[1]
         .images
         .push(image(FormatImage::Png, false));
+    let mut code = question(
+        3,
+        TypeQuestion::Unique,
+        "Qu'affiche ce programme ?\n\nfor i in range(3):\n    if i % 2 == 0:\n        print(i, \"≤ 2\")",
+        &[0],
+    );
+    code.reponses[0].texte = "0 ≤ 2\n2 ≤ 2".into();
+    code.explication = Some("Seuls les nombres pairs :\n\n    0 et 2".into());
+    qs.push(code);
     // De quoi remplir plusieurs pages.
-    for i in 3..=30 {
+    for i in 4..=30 {
         qs.push(question(
             i,
             TypeQuestion::Unique,
@@ -201,6 +210,17 @@ fn image_illisible_refusee() {
 #[test]
 fn fichier_quelconque() {
     assert!(matches!(lire_copie(b"bonjour"), Err(ErreurPdf::Illisible)));
+}
+
+#[test]
+fn code_en_chasse_fixe_avec_indentation() {
+    let pdf = corrige(&en_tete(), &serie()).unwrap();
+    let texte = String::from_utf8_lossy(&pdf);
+    assert!(texte.contains("/LiberationMono"));
+    assert!(texte.contains("/F3"));
+    // Les lignes de code sont écrites telles quelles, indentation comprise.
+    assert!(texte.contains("(        print(i, \"<= 2\")) Tj"));
+    assert!(texte.contains("(    0 et 2) Tj"));
 }
 
 #[test]
