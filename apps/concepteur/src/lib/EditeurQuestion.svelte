@@ -1,7 +1,7 @@
 <script lang="ts">
   // Création et modification d'une question : énoncé, niveau, type, propositions, images.
   import { tick, untrack } from "svelte";
-  import { api, enErreur, type Domaine, type ErreurApi, type Question } from "./api";
+  import { api, enErreur, type Domaine, type ErreurApi, type InfoBase, type Question } from "./api";
   import Images from "./Images.svelte";
 
   const MIN = 2;
@@ -12,7 +12,13 @@
     domaines,
     domaineParDefaut,
     onTermine,
+    bases = [],
+    baseQuestion = "",
   }: {
+    /** Bases ouvertes : avec plusieurs, une nouvelle question choisit la sienne. */
+    bases?: InfoBase[];
+    /** Base d'une question existante (nom du fichier), affichée pour mémoire. */
+    baseQuestion?: string;
     /** `null` pour une nouvelle question. */
     id: number | null;
     domaines: Domaine[];
@@ -43,6 +49,7 @@
   let enCours = $state(false);
   let encoreUne = $state(false);
   let boiteErreur = $state<HTMLDivElement>();
+  let baseCible = $state<number | null>(untrack(() => bases.find((b) => b.travail)?.uid ?? null));
 
   // Recharger seulement quand on change de question.
   $effect(() => {
@@ -100,7 +107,7 @@
     enCours = true;
     try {
       const q = $state.snapshot(question!) as Question;
-      await api.enregistrerQuestion(q);
+      await api.enregistrerQuestion(q, id === null ? baseCible : null);
       if (encoreUne && id === null) {
         // Enchaîner : même domaine, même niveau, même type, champs vidés.
         const suivante = vierge();
@@ -135,6 +142,20 @@
         <div class="erreur" role="alert" bind:this={boiteErreur}>
           {erreur.message}
           {#if erreur.details.length}<ul>{#each erreur.details as d}<li>{d}</li>{/each}</ul>{/if}
+        </div>
+      {/if}
+
+      {#if bases.length > 1}
+        <div class="ligne">
+          {#if id === null}
+            <label>Base
+              <select bind:value={baseCible}>
+                {#each bases as b (b.uid)}<option value={b.uid}>{b.nom}</option>{/each}
+              </select>
+            </label>
+          {:else}
+            <p class="discret">Base : <strong>{baseQuestion}</strong></p>
+          {/if}
         </div>
       {/if}
 

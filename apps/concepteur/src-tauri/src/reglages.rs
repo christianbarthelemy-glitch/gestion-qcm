@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
 use crate::dto::ErreurApi;
-use crate::{info, ouvrir, Etat, InfoBase, Reponse};
+use crate::{infos, retenir, Etat, InfoBase, Reponse};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -54,25 +54,36 @@ pub fn enregistrer_reglages_poste(app: AppHandle, reglages: ReglagesPoste) -> Re
 }
 
 fn chemin_base_ouverte(etat: &Etat) -> Reponse<PathBuf> {
-    etat.0
-        .lock()
-        .map_err(|_| ErreurApi::simple("Erreur interne : base verrouillée."))?
-        .as_ref()
-        .map(|o| o.chemin.clone())
-        .ok_or_else(|| ErreurApi::simple("Aucune base n'est ouverte."))
+    Ok(etat.bases()?.travail()?.chemin.clone())
 }
 
-/// Déplace la base ouverte : copie complète à l'emplacement choisi, ouverture de la copie,
-/// puis suppression de l'ancien fichier.
+/// Déplace la base de travail : copie complète à l'emplacement choisi, ouverture de la copie
+/// à sa place, puis suppression de l'ancien fichier.
 #[tauri::command]
-pub fn deplacer_base(app: AppHandle, etat: State<'_, Etat>, chemin: String) -> Reponse<InfoBase> {
-    let ancien = chemin_base_ouverte(&etat)?;
+pub fn deplacer_base(
+    app: AppHandle,
+    etat: State<'_, Etat>,
+    chemin: String,
+) -> Reponse<Vec<InfoBase>> {
     let nouveau = PathBuf::from(&chemin);
+    let mut bases = etat.bases()?;
+    let ancien = bases.travail()?.chemin.clone();
     if nouveau == ancien {
-        return Ok(info(&ancien));
+        return infos(&bases);
     }
-    etat.avec_base(|b| b.copier_vers(&nouveau))?;
-    let resultat = ouvrir(&app, &etat, nouveau)?;
+    if bases.rang_de(&nouveau).is_some() {
+        return Err(ErreurApi::simple(
+            "Une base ouverte occupe déjà cet emplacement.",
+        ));
+    }
+    bases.travail()?.base.copier_vers(&nouveau)?;
+    let copie = Base::ouvrir(&nouveau)?;
+    {
+        let o = bases.travail_mut()?;
+        o.base = copie;
+        o.chemin = nouveau;
+    }
+    retenir(&app, &bases);
     if let Err(e) = fs::remove_file(&ancien) {
         return Err(ErreurApi::simple(format!(
             "La base a été copiée et ouverte à son nouvel emplacement, mais l'ancien fichier \
@@ -80,7 +91,7 @@ pub fn deplacer_base(app: AppHandle, etat: State<'_, Etat>, chemin: String) -> R
             ancien.display()
         )));
     }
-    Ok(resultat)
+    infos(&bases)
 }
 
 #[derive(Serialize)]
@@ -154,15 +165,29 @@ pub fn extraire_base(
             "La nouvelle base doit être un nouveau fichier.",
         ));
     }
-    etat.avec_base(|b| {
-        b.extraire(
+    etat.avec_bases(|b| {
+        // Domaines choisis dans l'interface (identifiants globaux) → domaines de la base de
+        // travail ; un domaine absent de cette base est ignoré.
+        let mut locaux = Vec::new();
+        for id in &selection.domaines {
+            let d = b.domaine(*id)?;
+            if let Some((_, l)) = d.membres.iter().find(|(r, _)| *r == b.travail) {
+                locaux.push(*l);
+            }
+        }
+        if !selection.domaines.is_empty() && locaux.is_empty() {
+            return Err(ErreurApi::simple(
+                "Aucun des domaines choisis n'est dans la base de travail.",
+            ));
+        }
+        Ok(b.travail()?.base.extraire(
             &destination,
             &Selection {
-                domaines: selection.domaines,
+                domaines: locaux,
                 niveau_min: selection.niveau_min,
                 niveau_max: selection.niveau_max,
             },
-        )
+        )?)
     })
 }
 

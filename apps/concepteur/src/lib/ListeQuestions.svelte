@@ -10,8 +10,11 @@
     onNouvelle,
     onModifier,
     onModifie,
+    plusieursBases = false,
   }: {
     resumes: Resume[];
+    /** Plusieurs bases ouvertes : une colonne indique la base de chaque question. */
+    plusieursBases?: boolean;
     domaines: Domaine[];
     domaineChoisi: number | null;
     onNouvelle: () => void;
@@ -103,11 +106,11 @@
         <thead>
           <tr>
             <th>Énoncé</th>
-            {#if domaineChoisi === null}<th>Domaine</th>{/if}
-            <th>Niveau</th>
-            <th>Type</th>
-            <th>Propositions</th>
-            <th></th>
+            {#if domaineChoisi === null}<th class="l-domaine">Domaine</th>{/if}
+            <th class="l-niveau">Niveau</th>
+            <th class="l-type">Type</th>
+            <th class="l-props">Propositions</th>
+            <th class="l-actions"></th>
           </tr>
         </thead>
         <tbody>
@@ -118,6 +121,7 @@
                   {r.enonce || "(énoncé en image)"}
                 </button>
                 {#if !r.active}<span class="badge inactive">désactivée</span>{/if}
+                {#if plusieursBases}<span class="badge base" title={`Base : ${r.base}`}>{r.base.replace(/\.db$/i, "")}</span>{/if}
                 {#if r.nb_images > 0}<span class="badge">{r.nb_images} image{r.nb_images > 1 ? "s" : ""}</span>{/if}
               </td>
               {#if domaineChoisi === null}<td>{nomDomaine.get(r.domaine_id)}</td>{/if}
@@ -188,6 +192,26 @@
   table {
     width: 100%;
     border-collapse: collapse;
+    /* Colonnes de largeur fixe : l'énoncé prend la place qui reste, sans déborder. */
+    table-layout: fixed;
+  }
+  .l-domaine {
+    width: 130px;
+  }
+  .l-niveau {
+    width: 64px;
+  }
+  .l-type {
+    width: 100px;
+  }
+  .l-props {
+    width: 100px;
+  }
+  .l-actions {
+    width: 270px;
+  }
+  td {
+    overflow-wrap: anywhere;
   }
   th {
     position: sticky;
@@ -240,5 +264,9 @@
   }
   .erreur {
     margin: 0;
+  }
+  .badge.base {
+    background: var(--accent-clair);
+    color: var(--accent);
   }
 </style>

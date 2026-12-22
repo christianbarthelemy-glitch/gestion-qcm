@@ -1,0 +1,68 @@
+## En bref
+
+Le Concepteur sert à rédiger les questions, à les essayer, à produire des sujets PDF et à exporter des paquets chiffrés pour le logiciel Candidat. Les questions sont rangées dans des **bases** (fichiers `.db`), par **domaine** (Réseaux, Sécurité…) et par **niveau** (1, 2, 3…).
+
+## Bases ouvertes
+
+Vous pouvez ouvrir autant de bases que vous voulez en même temps. Elles sont listées en haut à gauche de l'onglet « Questions ».
+
+- **Ouvrir…** : choisissez une ou plusieurs bases (Ctrl + clic pour en choisir plusieurs).
+- **Nouvelle…** : crée une base vide.
+- **×** : ferme la base. Le fichier n'est pas modifié et peut être rouvert plus tard.
+- **★ Base de travail** : cliquez sur le nom d'une base pour en faire la base de travail. Les nouveaux domaines y sont créés, ainsi que les nouvelles questions par défaut. L'historique des paquets, le titre des paquets et l'en-tête des PDF y sont retenus.
+
+Les domaines de même nom (sans tenir compte des majuscules) ne font qu'un : un domaine « Tableur » présent dans deux bases apparaît une seule fois, avec les questions des deux bases. **Tous les tirages utilisent toutes les bases ouvertes** : « Tester comme un candidat », les sujets PDF et les paquets candidat. Une question présente dans plusieurs bases (même énoncé) n'est tirée qu'une fois.
+
+Les bases ouvertes sont rouvertes au démarrage suivant.
+
+## Rédiger les questions
+
+1. Créez un domaine avec le champ « Nouveau domaine » en bas à gauche. Renommer ou supprimer un domaine agit dans toutes les bases ouvertes qui l'ont ; un domaine qui contient des questions ne peut pas être supprimé.
+2. « + Nouvelle question » : choisissez la base (si plusieurs sont ouvertes), le domaine, le niveau et le type : une seule bonne réponse, ou plusieurs bonnes réponses possibles.
+3. Saisissez l'énoncé et de 2 à 8 propositions ; cochez la ou les bonnes réponses. L'explication est facultative : elle s'affiche dans les corrigés.
+4. Ajoutez si besoin des images PNG ou JPEG (5 Mo au plus) à l'énoncé et à chaque proposition.
+5. « Enregistrer » : une question incomplète est refusée et la liste de ce qui manque s'affiche.
+
+Une question désactivée reste dans la base mais n'est plus jamais tirée ni exportée. Quand plusieurs bases sont ouvertes, une colonne « Base » indique d'où vient chaque question.
+
+L'onglet **Bilan** compte les questions actives par domaine et par niveau, toutes bases ouvertes réunies.
+
+## Séries de questions
+
+Une série se définit par un domaine, une tranche de niveaux, un type de questions (toutes, réponse unique seulement ou réponses multiples seulement) et un nombre de questions. Une question n'est jamais posée deux fois dans la même série. Le barème est « tout ou rien » : une question compte juste seulement si toutes ses bonnes réponses, et elles seules, sont cochées.
+
+L'onglet **Tester comme un candidat** déroule une série exactement comme le fera le Candidat.
+
+## Sujets PDF
+
+1. Dans l'onglet « PDF », choisissez le domaine, les niveaux, le type et le nombre de questions, puis **Tirer les questions**.
+2. Réordonnez la liste en faisant **glisser** une question à sa place (ou avec les flèches ↑ ↓). « Retirer » enlève une question ; « Tirer à nouveau » recommence.
+3. **Créer le sujet et le corrigé…** : le sujet à remplir et son corrigé (`<sujet>-corrige.pdf`) sont enregistrés côte à côte.
+
+Le sujet contient les champs Nom, Prénom et Date, puis chaque question : boutons ronds pour une réponse unique, cases carrées pour des réponses multiples. Il se remplit à l'écran (Adobe Reader, Edge, Firefox…) ou s'imprime. Les polices sont intégrées au PDF : il s'affiche à l'identique sur tous les postes.
+
+**Corriger des PDF…** : sélectionnez les sujets remplis à l'écran. Le tableau donne le nom, le prénom, la date et le score de chacun. Les bases d'où viennent les questions doivent être ouvertes. Une question modifiée ou supprimée depuis l'impression compte fausse et son numéro est signalé.
+
+## Paquets pour le Candidat
+
+L'onglet **Paquet candidat** exporte les questions actives de toutes les bases ouvertes dans un paquet chiffré par un **mot de passe** (8 caractères au moins). Notez-le bien : il sera demandé à l'installation du paquet sur chaque poste, et un mot de passe oublié ne peut pas être retrouvé.
+
+- **Entraînement** : le candidat peut savoir s'il a juste, immédiatement ou à la fin, avec ou sans le corrigé.
+- **Examen** : le paquet ne contient aucune bonne réponse. Le candidat rend une copie chiffrée que seul le Concepteur sait lire. Vous pouvez imposer le type de questions.
+- Choisissez aussi les domaines à inclure, le titre affiché au candidat et, si vous le souhaitez, un chronomètre.
+
+**Vérifier un paquet…** l'ouvre comme le ferait le Candidat. **Corriger des copies…** lit les fichiers `.qcmr` rapportés des postes (dossier `Documents\Copies QCM`) : la base de travail qui a exporté le paquet doit être ouverte.
+
+## Réglages (roue dentée)
+
+- **Base de travail** : en ouvrir une autre, en créer une, ou la déplacer dans un autre dossier.
+- **En-tête des sujets PDF** : organisme, titre, consignes et logo.
+- **Dossiers par défaut** pour les PDF, les bases et les paquets.
+- **Fusionner des bases** dans une nouvelle : les doublons exacts sont écartés, les questions de même énoncé mais différentes sont signalées « à vérifier ».
+- **Diviser la base de travail** : une nouvelle base par domaine, ou une base avec une sélection de domaines et de niveaux.
+
+Les bases d'origine ne sont jamais modifiées par une fusion ou une division.
+
+## Sécurité
+
+Un paquet est illisible sans son mot de passe, et refusé s'il a été modifié d'un seul octet. Un paquet « examen » ne contient aucune bonne réponse. Ne communiquez le mot de passe qu'aux formateurs qui installent les paquets : qui le connaît peut lire le paquet, et même en fabriquer un faux.

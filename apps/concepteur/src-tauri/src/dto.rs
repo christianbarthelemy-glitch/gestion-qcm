@@ -128,6 +128,8 @@ pub struct ResumeDto {
     pub modifie_le: String,
     pub nb_reponses: usize,
     pub nb_images: usize,
+    /// Nom du fichier de la base qui contient la question.
+    pub base: String,
 }
 
 impl From<ResumeQuestion> for ResumeDto {
@@ -142,6 +144,7 @@ impl From<ResumeQuestion> for ResumeDto {
             modifie_le: r.modifie_le,
             nb_reponses: r.nb_reponses,
             nb_images: r.nb_images,
+            base: String::new(),
         }
     }
 }

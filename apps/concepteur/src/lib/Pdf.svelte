@@ -4,9 +4,17 @@
   import ChoixType from "@qcm/commun/ChoixType.svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
   import { dossiers, proposer } from "./dossiers.svelte";
-  import { enErreur, passation, pdf, type Domaine, type EnTetePdf, type PdfCorrige, type ChoixType as ChoixTypeValeur } from "./api";
+  import { enErreur, passation, pdf, type Domaine, type EnTetePdf, type PdfCorrige, type QuestionTiree, type ChoixType as ChoixTypeValeur } from "./api";
+  import OrdreQuestions from "./OrdreQuestions.svelte";
 
-  let { domaines, onReglages }: { domaines: Domaine[]; onReglages: () => void } = $props();
+  let {
+    domaines,
+    onReglages,
+    plusieursBases = false,
+  }: { domaines: Domaine[]; onReglages: () => void; plusieursBases?: boolean } = $props();
+
+  /** Questions tirées, dans l'ordre du futur sujet ; `null` tant que rien n'est tiré. */
+  let tirees = $state<QuestionTiree[] | null>(null);
 
   let enTete = $state<EnTetePdf | null>(null);
   let domaineId = $state(untrack(() => domaines[0]?.id ?? 0));
@@ -44,10 +52,21 @@
   const nomFichier = (t: string) =>
     (t.trim() || "sujet").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9-]+/g, "-").toLowerCase();
 
-  async function generer(e: SubmitEvent) {
-    e.preventDefault();
+  async function tirer(e?: SubmitEvent) {
+    e?.preventDefault();
     erreur = "";
     message = "";
+    try {
+      tirees = await pdf.tirer({ domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre, type_question: typeQuestion });
+    } catch (e) {
+      erreur = enErreur(e).message;
+    }
+  }
+
+  async function generer() {
+    erreur = "";
+    message = "";
+    if (!tirees?.length) return;
     let chemin = await save({
       title: "Enregistrer le sujet",
       filters: [{ name: "PDF", extensions: ["pdf"] }],
@@ -57,10 +76,11 @@
     if (!chemin.toLowerCase().endsWith(".pdf")) chemin += ".pdf";
     try {
       const r = await pdf.generer(
-        { domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre, type_question: typeQuestion },
+        tirees.map((q) => q.id),
         chemin,
       );
       message = `Sujet de ${r.questions} questions enregistré, avec son corrigé : ${r.corrige}`;
+      tirees = null;
     } catch (e) {
       erreur = enErreur(e).message;
     }
@@ -87,10 +107,10 @@
   <section class="carte">
     <h2>Créer un sujet PDF</h2>
     <p class="discret">
-      Le sujet se remplit à l'écran (Nom, Prénom, Date et cases à cocher) ou s'imprime. Chaque sujet est un nouveau tirage ; son
-      corrigé est enregistré à côté.
+      Le sujet se remplit à l'écran (Nom, Prénom, Date et cases à cocher) ou s'imprime. Tirez les questions, mettez-les
+      dans l'ordre voulu, puis créez le sujet ; son corrigé est enregistré à côté.
     </p>
-    <form onsubmit={generer}>
+    <form onsubmit={tirer}>
       <fieldset>
         <legend>En-tête</legend>
         <div class="resume-en-tete">
@@ -124,9 +144,21 @@
           </p>
         {/if}
       </fieldset>
-      <div><button type="submit" class="principal" disabled={!valide}>Créer le sujet et le corrigé…</button></div>
+      <div><button type="submit" class={{ principal: !tirees }} disabled={!valide}>{tirees ? "Tirer à nouveau" : "Tirer les questions"}</button></div>
     </form>
   </section>
+
+  {#if tirees}
+    <section class="carte">
+      <h2>Ordre des questions</h2>
+      <p class="discret">Faites glisser une question pour la placer où vous voulez, ou utilisez les flèches. Les propositions de chaque question seront mélangées dans le sujet.</p>
+      <OrdreQuestions bind:questions={tirees} {plusieursBases} />
+      <div class="boutons">
+        <button class="principal" onclick={generer} disabled={tirees.length === 0}>Créer le sujet et le corrigé…</button>
+        <button onclick={() => (tirees = null)}>Annuler</button>
+      </div>
+    </section>
+  {/if}
 
   <section class="carte">
     <h2>Corriger des PDF remplis</h2>
@@ -238,5 +270,10 @@
     padding: 6px 8px;
     border-bottom: 1px solid var(--bordure);
     vertical-align: top;
+  }
+  .boutons {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
   }
 </style>

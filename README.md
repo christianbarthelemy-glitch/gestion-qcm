@@ -38,7 +38,13 @@ cd apps/candidat && npm run tauri dev
 npm run tauri build
 ```
 
-Au premier lancement, le Concepteur crée une base vide `banque-qcm.db` dans le dossier de données de l'utilisateur. La dernière base ouverte est rouverte au démarrage suivant.
+Au premier lancement, le Concepteur crée une base vide `banque-qcm.db` dans le dossier de données de l'utilisateur. Plusieurs bases peuvent être ouvertes en même temps (`bases-ouvertes.json` dans le dossier de configuration les retient d'une session à l'autre) :
+
+- chaque base reçoit un numéro tiré au hasard et retenu dans la base (paramètre `uid_base`) ; l'interface ne voit que des identifiants globaux `numéro << 32 | identifiant`, qui restent valables pour corriger un sujet PDF plus tard ;
+- les domaines de même nom ne font qu'un ; les tirages (essai, PDF, paquets) puisent dans toutes les bases ouvertes, une question de même énoncé n'étant prise qu'une fois ;
+- la base de travail reçoit les nouveaux domaines, l'historique des paquets et l'en-tête des PDF.
+
+L'aide de chaque logiciel (bouton en forme de bouée) est écrite en Markdown dans `apps/concepteur/src/aide.md` et `apps/candidat/src/aide.md`.
 
 Sous Windows, les deux installeurs s'installent sans compte administrateur, pour le compte Windows qui les lance.
 
@@ -46,11 +52,11 @@ Sous Windows, les deux installeurs s'installent sans compte administrateur, pour
 
 La roue dentée en haut à droite ouvre les réglages :
 
-- **Base ouverte** : ouvrir une autre base, en créer une, ou la déplacer dans un autre dossier ;
+- **Base de travail** : ouvrir une autre base, en créer une, ou déplacer la base de travail dans un autre dossier ;
 - **En-tête des sujets PDF** : organisme, titre, consignes et logo, enregistrés dans la base ;
 - **Dossiers par défaut** pour les PDF, les bases et les paquets, retenus pour l'ordinateur (`reglages.json` dans le dossier de configuration) ;
 - **Fusionner des bases** dans une nouvelle : les domaines de même nom sont regroupés, une question identique (même domaine, même énoncé, mêmes propositions) n'est reprise qu'une fois, et une question de même énoncé mais différente est gardée et signalée « à vérifier » ;
-- **Diviser la base** : une nouvelle base par domaine, ou une base avec une sélection de domaines et de niveaux.
+- **Diviser la base de travail** : une nouvelle base par domaine, ou une base avec une sélection de domaines et de niveaux.
 
 Les bases d'origine ne sont jamais modifiées : chaque fusion ou division écrit de nouveaux fichiers, et refuse d'écraser un fichier existant.
 

@@ -4,6 +4,10 @@
   import { open, save } from "@tauri-apps/plugin-dialog";
   import { chargerDossiers, dossiers, proposer } from "./lib/dossiers.svelte";
   import { api, enErreur, type Domaine, type InfoBase, type Resume } from "./lib/api";
+  import Aide from "@qcm/commun/Aide.svelte";
+  import BoutonAide from "@qcm/commun/BoutonAide.svelte";
+  import texteAide from "./aide.md?raw";
+  import Bases from "./lib/Bases.svelte";
   import Bilan from "./lib/Bilan.svelte";
   import Domaines from "./lib/Domaines.svelte";
   import EditeurQuestion from "./lib/EditeurQuestion.svelte";
@@ -15,7 +19,12 @@
 
   const FILTRES = [{ name: "Base de QCM", extensions: ["db"] }];
 
-  let base = $state<InfoBase | null>(null);
+  let bases = $state<InfoBase[]>([]);
+  /** Base de travail. */
+  const base = $derived(bases.find((b) => b.travail) ?? null);
+  /** Change dès qu'une base est ouverte, fermée ou choisie comme base de travail. */
+  const cleBases = $derived(bases.map((b) => `${b.uid}${b.travail ? "*" : ""}`).join(","));
+  let aide = $state(false);
   let domaines = $state<Domaine[]>([]);
   let resumes = $state<Resume[]>([]);
   let domaineChoisi = $state<number | null>(null);
@@ -32,7 +41,7 @@
 
   async function recharger() {
     try {
-      [domaines, resumes] = await Promise.all([api.domaines(), api.resumes({})]);
+      [domaines, resumes, bases] = await Promise.all([api.domaines(), api.resumes({}), api.bases()]);
       if (domaineChoisi !== null && !domaines.some((d) => d.id === domaineChoisi)) {
         domaineChoisi = null;
       }
@@ -42,11 +51,10 @@
     }
   }
 
-  async function utiliser(chemin: string | null) {
-    if (!chemin) return;
+  /** Applique une opération sur les bases ouvertes, puis recharge domaines et questions. */
+  async function changerBases(operation: () => Promise<InfoBase[]>) {
     try {
-      base = await api.ouvrirBase(chemin);
-      domaineChoisi = null;
+      bases = await operation();
       edition = undefined;
       await recharger();
     } catch (e) {
@@ -54,10 +62,21 @@
     }
   }
 
-  async function ouvrirBase() {
-    const chemin = await open({ title: "Ouvrir une base de QCM", filters: FILTRES, multiple: false, defaultPath: proposer(dossiers.dossier_bases) });
-    await utiliser(typeof chemin === "string" ? chemin : null);
+  async function utiliser(chemin: string | null) {
+    if (!chemin) return;
+    domaineChoisi = null;
+    await changerBases(() => api.ouvrirBase(chemin));
   }
+
+  /** Ouvre une ou plusieurs bases (Ctrl + clic) ; celles déjà ouvertes le restent. */
+  async function ouvrirBase() {
+    const choix = await open({ title: "Ouvrir une ou plusieurs bases de QCM", filters: FILTRES, multiple: true, defaultPath: proposer(dossiers.dossier_bases) });
+    const chemins = Array.isArray(choix) ? choix : typeof choix === "string" ? [choix] : [];
+    for (const chemin of chemins) await utiliser(chemin);
+  }
+
+  const fermerBase = (uid: number) => changerBases(() => api.fermerBase(uid));
+  const choisirTravail = (uid: number) => changerBases(() => api.choisirBaseTravail(uid));
 
   async function nouvelleBase() {
     let chemin = await save({ title: "Créer une nouvelle base de QCM", filters: FILTRES, defaultPath: proposer(dossiers.dossier_bases, "banque-qcm.db") });
@@ -72,8 +91,8 @@
 
   onMount(async () => {
     await chargerDossiers();
-    base = await api.baseActuelle();
-    if (base) await recharger();
+    bases = await api.bases();
+    if (bases.length) await recharger();
   });
 </script>
 
@@ -88,7 +107,12 @@
       <button class={{ actif: onglet === "paquet" }} onclick={() => { onglet = "paquet"; edition = undefined; }}>Paquet candidat</button>
     </nav>
     <div class="base">
-      {#if base}<span class="discret" title={base.chemin}>Base : <strong>{base.nom}</strong></span>{/if}
+      {#if base}
+        <span class="discret" title={bases.map((b) => b.chemin).join("\n")}>
+          {bases.length > 1 ? "Bases" : "Base"} : <strong>{base.nom}</strong>{#if bases.length > 1}{" "}et {bases.length - 1} autre{bases.length > 2 ? "s" : ""}{/if}
+        </span>
+      {/if}
+      <BoutonAide onclick={() => (aide = true)} />
       <button
         class={["roue", { actif: onglet === "reglages" }]}
         title="Réglages"
@@ -107,6 +131,8 @@
 
   {#if erreur}<p class="erreur bandeau">{erreur}</p>{/if}
 
+  {#if aide}<Aide titre="Aide du QCM Concepteur" texte={texteAide} onFermer={() => (aide = false)} />{/if}
+
   {#if !base}
     <main class="accueil carte">
       <h2>Aucune base ouverte</h2>
@@ -117,31 +143,42 @@
       </div>
     </main>
   {:else if onglet === "reglages"}
-    <main class="seul">{#key base}<Reglages {base} {domaines} onBaseChangee={(b) => utiliser(b.chemin)} onOuvrir={ouvrirBase} onNouvelle={nouvelleBase} />{/key}</main>
+    <main class="seul">{#key cleBases}<Reglages {base} {domaines} onOuvrirChemin={utiliser} onBases={(l) => changerBases(async () => l)} onOuvrir={ouvrirBase} onNouvelle={nouvelleBase} />{/key}</main>
   {:else if onglet === "pdf"}
-    <main class="seul">{#key base}<Pdf {domaines} onReglages={() => (onglet = "reglages")} />{/key}</main>
+    <main class="seul">{#key cleBases}<Pdf {domaines} plusieursBases={bases.length > 1} onReglages={() => (onglet = "reglages")} />{/key}</main>
   {:else if onglet === "paquet"}
-    <main class="seul">{#key base}<Paquet {domaines} />{/key}</main>
+    <main class="seul">{#key cleBases}<Paquet {domaines} {bases} />{/key}</main>
   {:else if onglet === "tester"}
     <main class="seul"><Tester {domaines} /></main>
   {:else if onglet === "bilan"}
     <main class="seul">{#key resumes}<Bilan />{/key}</main>
   {:else}
     <main class="questions">
-      <Domaines
-        {domaines}
-        {nombres}
-        selection={domaineChoisi}
-        onSelectionner={(id) => { domaineChoisi = id; }}
-        onModifie={recharger}
-      />
+      <div class="gauche">
+        <Bases {bases} onOuvrir={ouvrirBase} onNouvelle={nouvelleBase} onFermer={fermerBase} onTravail={choisirTravail} />
+        <Domaines
+          {domaines}
+          {nombres}
+          selection={domaineChoisi}
+          onSelectionner={(id) => { domaineChoisi = id; }}
+          onModifie={recharger}
+        />
+      </div>
       {#if edition !== undefined}
-        <EditeurQuestion id={edition} {domaines} domaineParDefaut={domaineChoisi} onTermine={fermerEdition} />
+        <EditeurQuestion
+          id={edition}
+          {domaines}
+          domaineParDefaut={domaineChoisi}
+          {bases}
+          baseQuestion={resumes.find((r) => r.id === edition)?.base ?? ""}
+          onTermine={fermerEdition}
+        />
       {:else}
         <ListeQuestions
           {resumes}
           {domaines}
           {domaineChoisi}
+          plusieursBases={bases.length > 1}
           onNouvelle={() => (edition = null)}
           onModifier={(id) => (edition = id)}
           onModifie={recharger}
@@ -221,8 +258,18 @@
   }
   .questions {
     display: grid;
-    grid-template-columns: 260px 1fr;
+    grid-template-columns: 260px minmax(0, 1fr);
     gap: 16px;
+  }
+  .gauche {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+  }
+  .gauche > :global(nav) {
+    flex: 1;
+    min-height: 0;
   }
   .seul {
     display: flex;

@@ -24,7 +24,7 @@ pub use passation::{
     QuestionCandidat, Reglages,
 };
 pub use score::Score;
-pub use tirage::{CritereSerie, ErreurTirage};
+pub use tirage::{tirer, CritereSerie, ErreurTirage};
 pub use validation::{valider, ErreurValidation};
 
 /// Toutes les erreurs que peut renvoyer le cœur.

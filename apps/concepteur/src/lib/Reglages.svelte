@@ -20,13 +20,17 @@
   let {
     base,
     domaines,
-    onBaseChangee,
+    onOuvrirChemin,
+    onBases,
     onOuvrir,
     onNouvelle,
   }: {
     base: InfoBase;
     domaines: Domaine[];
-    onBaseChangee: (b: InfoBase) => void;
+    /** Ouvre une base (par exemple celle qui vient d'être créée par une fusion). */
+    onOuvrirChemin: (chemin: string) => void;
+    /** Nouvelle liste des bases ouvertes, après un déplacement. */
+    onBases: (bases: InfoBase[]) => void;
     onOuvrir: () => void;
     onNouvelle: () => void;
   } = $props();
@@ -128,9 +132,9 @@
         defaultPath: proposer(dossiers.dossier_bases, base.nom),
       });
       if (!choix) return;
-      const nouvelle = await reglages.deplacerBase(avecExtension(choix));
-      onBaseChangee(nouvelle);
-      return `Base déplacée : ${nouvelle.chemin}`;
+      const liste = await reglages.deplacerBase(avecExtension(choix));
+      onBases(liste);
+      return `Base déplacée : ${liste.find((b) => b.travail)?.chemin ?? ""}`;
     });
 
   const fusionner = () =>
@@ -155,7 +159,7 @@
     });
 
   const ouvrirFusion = () => {
-    if (rapport) onBaseChangee({ chemin: rapport.chemin, nom: rapport.chemin.split(/[\\/]/).pop() ?? rapport.chemin });
+    if (rapport) onOuvrirChemin(rapport.chemin);
   };
 
   const diviser = () =>
@@ -169,7 +173,7 @@
         });
         if (typeof dossier !== "string") return;
         produites = await reglages.diviser(dossier);
-        return `${produites.length} nouvelle${produites.length > 1 ? "s" : ""} base${produites.length > 1 ? "s" : ""} créée${produites.length > 1 ? "s" : ""}. La base ouverte n'a pas été modifiée.`;
+        return `${produites.length} nouvelle${produites.length > 1 ? "s" : ""} base${produites.length > 1 ? "s" : ""} créée${produites.length > 1 ? "s" : ""}. La base de travail n'a pas été modifiée.`;
       }
       const destination = await save({
         title: "Nouvelle base avec la sélection",
@@ -182,7 +186,7 @@
         niveau_min: niveauMin,
         niveau_max: niveauMax,
       });
-      return `Nouvelle base créée avec ${n} question${n > 1 ? "s" : ""}. La base ouverte n'a pas été modifiée.`;
+      return `Nouvelle base créée avec ${n} question${n > 1 ? "s" : ""}. La base de travail n'a pas été modifiée.`;
     });
 </script>
 
@@ -191,7 +195,7 @@
   {#if erreur}<p class="erreur">{erreur}</p>{/if}
 
   <section class="carte">
-    <h2>Base ouverte</h2>
+    <h2>Base de travail</h2>
     <p class="chemin">{base.chemin}</p>
     <div class="boutons">
       <button onclick={onOuvrir}>Ouvrir une autre base…</button>
@@ -260,7 +264,7 @@
   </section>
 
   <section class="carte">
-    <h2>Diviser la base ouverte</h2>
+    <h2>Diviser la base de travail</h2>
     <p class="discret">Crée de nouvelles bases à partir de celle-ci, qui n'est pas modifiée.</p>
     <label class="choix"><input type="radio" bind:group={modeDivision} value="domaine" /> Une base par domaine</label>
     <label class="choix"><input type="radio" bind:group={modeDivision} value="selection" /> Une base avec une sélection de domaines et de niveaux</label>

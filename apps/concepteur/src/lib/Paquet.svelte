@@ -15,9 +15,11 @@
     type LigneExport,
     type PaquetVerifie,
     type TypePaquet,
+    type InfoBase,
   } from "./api";
 
-  let { domaines }: { domaines: Domaine[] } = $props();
+  let { domaines, bases = [] }: { domaines: Domaine[]; bases?: InfoBase[] } = $props();
+  const travail = $derived(bases.find((b) => b.travail));
 
   const FILTRE_PAQUET = [{ name: "Paquet de QCM", extensions: ["qcmp"] }];
 
@@ -146,6 +148,12 @@
   {#if info}
     <section class="carte">
       <h2>Exporter un paquet</h2>
+      {#if bases.length > 1}
+        <p class="discret">
+          Le paquet réunit les questions des {bases.length} bases ouvertes. Son numéro et son corrigé sont retenus dans la base de
+          travail, {travail?.nom} : gardez-la pour corriger les copies.
+        </p>
+      {/if}
       <form onsubmit={(e) => { e.preventDefault(); exporter(); }}>
         <fieldset>
           <legend>Type</legend>
@@ -274,7 +282,7 @@
   <section class="carte">
     <h2>Paquets exportés</h2>
     {#if historique.length === 0}
-      <p class="discret">Aucun paquet exporté depuis cette base.</p>
+      <p class="discret">Aucun paquet exporté depuis la base de travail.</p>
     {:else}
       <table>
         <thead><tr><th>N°</th><th>Type</th><th>Date</th><th>Questions</th><th>Empreinte du fichier</th></tr></thead>

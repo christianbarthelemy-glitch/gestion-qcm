@@ -8,6 +8,11 @@ export * from "@qcm/commun/api";
 export interface InfoBase {
   chemin: string;
   nom: string;
+  /** Numéro de la base, propre à chaque fichier. */
+  uid: number;
+  /** Base de travail : nouveaux domaines, historique des paquets, en-tête des PDF. */
+  travail: boolean;
+  questions: number;
 }
 
 export interface Domaine {
@@ -45,6 +50,8 @@ export interface Resume {
   modifie_le: string;
   nb_reponses: number;
   nb_images: number;
+  /** Fichier de la base qui contient la question. */
+  base: string;
 }
 
 export interface Filtre {
@@ -62,8 +69,10 @@ export interface LigneBilan {
 }
 
 export const api = {
-  baseActuelle: () => invoke<InfoBase | null>("base_actuelle"),
-  ouvrirBase: (chemin: string) => invoke<InfoBase>("ouvrir_base", { chemin }),
+  bases: () => invoke<InfoBase[]>("bases_ouvertes"),
+  ouvrirBase: (chemin: string) => invoke<InfoBase[]>("ouvrir_base", { chemin }),
+  fermerBase: (uid: number) => invoke<InfoBase[]>("fermer_base", { uid }),
+  choisirBaseTravail: (uid: number) => invoke<InfoBase[]>("choisir_base_travail", { uid }),
   domaines: () => invoke<Domaine[]>("domaines"),
   creerDomaine: (nom: string, description = "") =>
     invoke<Domaine>("creer_domaine", { nom, description }),
@@ -71,8 +80,9 @@ export const api = {
   supprimerDomaine: (id: number) => invoke<void>("supprimer_domaine", { id }),
   resumes: (filtre: Filtre) => invoke<Resume[]>("resumes", { filtre }),
   question: (id: number) => invoke<Question>("question", { id }),
-  enregistrerQuestion: (question: Question) =>
-    invoke<number>("enregistrer_question", { question }),
+  /** `baseUid` : base où créer une nouvelle question (par défaut, la base de travail). */
+  enregistrerQuestion: (question: Question, baseUid: number | null = null) =>
+    invoke<number>("enregistrer_question", { question, baseUid }),
   supprimerQuestion: (id: number) => invoke<void>("supprimer_question", { id }),
   definirActive: (id: number, active: boolean) =>
     invoke<void>("definir_active", { id, active }),
@@ -182,10 +192,20 @@ export interface PdfCorrige {
   modifiees: number[];
 }
 
+export interface QuestionTiree {
+  id: number;
+  enonce: string;
+  niveau: number;
+  type_question: TypeQuestion;
+  base: string;
+}
+
 export const pdf = {
   enTete: () => invoke<EnTetePdf>("en_tete_pdf"),
   enregistrerEnTete: (enTete: EnTetePdf) => invoke<void>("enregistrer_en_tete_pdf", { enTete }),
-  generer: (critere: Critere, chemin: string) => invoke<PdfProduits>("generer_pdf", { critere, chemin }),
+  tirer: (critere: Critere) => invoke<QuestionTiree[]>("tirer_pdf", { critere }),
+  /** Crée le sujet et le corrigé avec les questions dans cet ordre. */
+  generer: (questions: number[], chemin: string) => invoke<PdfProduits>("generer_pdf", { questions, chemin }),
   corriger: (chemins: string[]) => invoke<PdfCorrige[]>("corriger_pdf", { chemins }),
 };
 
@@ -220,7 +240,7 @@ export interface BaseProduite {
 export const reglages = {
   lire: () => invoke<ReglagesPoste>("reglages_poste"),
   enregistrer: (reglages: ReglagesPoste) => invoke<void>("enregistrer_reglages_poste", { reglages }),
-  deplacerBase: (chemin: string) => invoke<InfoBase>("deplacer_base", { chemin }),
+  deplacerBase: (chemin: string) => invoke<InfoBase[]>("deplacer_base", { chemin }),
   fusionner: (sources: string[], destination: string) =>
     invoke<RapportFusion>("fusionner_bases", { sources, destination }),
   extraire: (destination: string, selection: { domaines: number[]; niveau_min: number; niveau_max: number }) =>

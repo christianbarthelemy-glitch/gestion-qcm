@@ -1,7 +1,10 @@
 {
   "name": "@qcm/commun",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
-  "description": "Écrans et types partagés par le Concepteur et le Candidat"
+  "description": "Écrans et types partagés par le Concepteur et le Candidat",
+  "dependencies": {
+    "marked": "^18.4.4"
+  }
 }

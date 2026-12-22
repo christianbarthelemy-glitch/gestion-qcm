@@ -235,7 +235,8 @@ impl Base {
             })
     }
 
-    fn domaine_par_nom(&self, nom: &str) -> Resultat<Option<i64>> {
+    /// Identifiant du domaine de ce nom (sans tenir compte des majuscules), s'il existe.
+    pub fn domaine_par_nom(&self, nom: &str) -> Resultat<Option<i64>> {
         Ok(self
             .conn
             .query_row(
