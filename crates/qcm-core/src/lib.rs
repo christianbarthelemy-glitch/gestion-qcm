@@ -12,7 +12,7 @@ pub mod score;
 pub mod tirage;
 pub mod validation;
 
-pub use base::{Base, FiltreQuestions, LigneBilan};
+pub use base::{Base, FiltreQuestions, LigneBilan, ResumeQuestion};
 pub use modele::{Domaine, FormatImage, Image, Question, Reponse, TypeQuestion};
 pub use tirage::{CritereSerie, ErreurTirage};
 pub use validation::{valider, ErreurValidation};

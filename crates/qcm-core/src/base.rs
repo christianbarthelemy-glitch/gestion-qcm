@@ -92,6 +92,21 @@ pub struct LigneBilan {
     pub nombre: usize,
 }
 
+/// Une ligne de la liste des questions du Concepteur.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResumeQuestion {
+    pub id: i64,
+    pub domaine_id: i64,
+    pub niveau: u32,
+    pub type_question: TypeQuestion,
+    pub enonce: String,
+    pub active: bool,
+    /// Date de dernière modification, en temps universel (AAAA-MM-JJ HH:MM:SS).
+    pub modifie_le: String,
+    pub nb_reponses: usize,
+    pub nb_images: usize,
+}
+
 pub struct Base {
     conn: Connection,
 }
@@ -437,6 +452,49 @@ impl Base {
             .into_iter()
             .map(|id| self.question(id))
             .collect()
+    }
+
+    /// Résumé des questions pour la liste du Concepteur, sans charger les images.
+    pub fn resumes(&self, filtre: &FiltreQuestions) -> Resultat<Vec<ResumeQuestion>> {
+        let mut req = self.conn.prepare(
+            "SELECT q.id, q.domaine_id, q.niveau, q.type, q.enonce, q.active, q.modifie_le,
+                    (SELECT COUNT(*) FROM reponse r WHERE r.question_id = q.id),
+                    (SELECT COUNT(*) FROM image i WHERE i.question_id = q.id)
+                  + (SELECT COUNT(*) FROM image i JOIN reponse r ON r.id = i.reponse_id
+                     WHERE r.question_id = q.id)
+             FROM question q
+             WHERE (?1 IS NULL OR q.domaine_id = ?1)
+               AND (?2 IS NULL OR q.niveau >= ?2)
+               AND (?3 IS NULL OR q.niveau <= ?3)
+               AND (?4 = 0 OR q.active = 1)
+             ORDER BY q.domaine_id, q.niveau, q.id",
+        )?;
+        let resumes = req
+            .query_map(
+                params![
+                    filtre.domaine_id,
+                    filtre.niveau_min,
+                    filtre.niveau_max,
+                    filtre.actives_seulement
+                ],
+                |r| {
+                    let code: String = r.get(3)?;
+                    Ok(ResumeQuestion {
+                        id: r.get(0)?,
+                        domaine_id: r.get(1)?,
+                        niveau: r.get(2)?,
+                        type_question: TypeQuestion::depuis_code(&code)
+                            .unwrap_or(TypeQuestion::Unique),
+                        enonce: r.get(4)?,
+                        active: r.get(5)?,
+                        modifie_le: r.get(6)?,
+                        nb_reponses: r.get::<_, i64>(7)? as usize,
+                        nb_images: r.get::<_, i64>(8)? as usize,
+                    })
+                },
+            )?
+            .collect::<Result<_, _>>()?;
+        Ok(resumes)
     }
 
     /// Nombre de questions actives qu'un candidat peut obtenir avec ce domaine et ces niveaux.

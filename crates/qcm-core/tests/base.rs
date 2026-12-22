@@ -57,6 +57,12 @@ fn cycle_complet_d_une_question_avec_images() {
         .push(image("dns.jpg", FormatImage::Jpeg));
 
     let id = base.creer_question(&question).unwrap();
+    let resume = &base.resumes(&FiltreQuestions::default()).unwrap()[0];
+    assert_eq!(
+        (resume.id, resume.nb_reponses, resume.nb_images),
+        (id, 3, 2)
+    );
+    assert!(resume.active);
     let lue = base.question(id).unwrap();
     assert_eq!(lue.id, Some(id));
     assert_eq!(lue.enonce, question.enonce);
@@ -81,6 +87,10 @@ fn cycle_complet_d_une_question_avec_images() {
     assert_eq!(relue.enonce, "Lequel fonctionne au-dessus de TCP ?");
     assert_eq!(relue.reponses.len(), 2);
     assert!(relue.images.is_empty());
+
+    let resumes = base.resumes(&FiltreQuestions::default()).unwrap();
+    assert_eq!(resumes.len(), 1);
+    assert_eq!((resumes[0].nb_reponses, resumes[0].nb_images), (2, 0));
 
     base.supprimer_question(id).unwrap();
     assert!(matches!(

@@ -39,7 +39,8 @@ impl fmt::Display for ErreurValidation {
             ),
             Self::ReponseVide { reponse } => write!(
                 f,
-                "La proposition n° {reponse} n'a ni texte ni image."
+                "La proposition {} n'a ni texte ni image.",
+                lettre(*reponse)
             ),
             Self::UniqueSansExactementUneBonne { bonnes } => write!(
                 f,
@@ -62,6 +63,11 @@ impl fmt::Display for ErreurValidation {
             ),
         }
     }
+}
+
+/// Lettre affichée pour la proposition de rang `rang` (1 → A, 2 → B…).
+fn lettre(rang: usize) -> char {
+    (b'A' + (rang.saturating_sub(1) % 26) as u8) as char
 }
 
 /// Vérifie toutes les règles et renvoie la liste complète des problèmes trouvés.
@@ -179,6 +185,14 @@ mod tests {
         neuf[0] = true;
         let erreurs = valider(&question(TypeQuestion::Unique, &neuf)).unwrap_err();
         assert!(erreurs.contains(&ErreurValidation::TropDeReponses { nombre: 9 }));
+    }
+
+    #[test]
+    fn les_propositions_sont_designees_par_une_lettre() {
+        assert_eq!(
+            ErreurValidation::ReponseVide { reponse: 2 }.to_string(),
+            "La proposition B n'a ni texte ni image."
+        );
     }
 
     #[test]

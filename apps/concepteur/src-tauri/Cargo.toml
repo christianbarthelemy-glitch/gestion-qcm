@@ -1,0 +1,21 @@
+[package]
+name = "qcm-concepteur"
+version = "0.1.0"
+description = "Logiciel Concepteur : gestion des questions de QCM"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "qcm_concepteur_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+qcm-core = { path = "../../../crates/qcm-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+base64 = "0.22"

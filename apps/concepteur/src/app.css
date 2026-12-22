@@ -1,0 +1,144 @@
+:root {
+  --fond: #f5f6f8;
+  --surface: #ffffff;
+  --bordure: #d9dde3;
+  --texte: #1d2430;
+  --discret: #5d6675;
+  --accent: #2459c4;
+  --accent-clair: #e8effc;
+  --succes: #1e7a46;
+  --succes-clair: #e5f4eb;
+  --danger: #b3261e;
+  --danger-clair: #fbe9e7;
+  --rayon: 8px;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  font-size: 14px;
+  color: var(--texte);
+  background: var(--fond);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+}
+
+button {
+  font: inherit;
+  border: 1px solid var(--bordure);
+  background: var(--surface);
+  color: var(--texte);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.principal {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.principal:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+}
+
+button.lien {
+  border: none;
+  background: none;
+  color: var(--accent);
+  padding: 2px 4px;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--bordure);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: var(--surface);
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+textarea {
+  resize: vertical;
+  width: 100%;
+}
+
+label {
+  color: var(--discret);
+}
+
+.carte {
+  background: var(--surface);
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon);
+}
+
+.discret {
+  color: var(--discret);
+}
+
+.erreur {
+  background: var(--danger-clair);
+  color: var(--danger);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.erreur ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+
+.badge {
+  display: inline-block;
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 12px;
+  background: var(--fond);
+  color: var(--discret);
+  border: 1px solid var(--bordure);
+  white-space: nowrap;
+}
+
+.badge.inactive {
+  background: var(--danger-clair);
+  border-color: transparent;
+  color: var(--danger);
+}
