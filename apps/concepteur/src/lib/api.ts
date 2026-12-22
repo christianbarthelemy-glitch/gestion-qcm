@@ -1,6 +1,6 @@
 // Appels au cœur Rust. Chaque fonction correspond à une commande de src-tauri/src/lib.rs.
 import { invoke } from "@tauri-apps/api/core";
-import { deroulement, type Reglages, type Serie } from "@qcm/commun/api";
+import { deroulement, type ChoixType, type Critere, type Reglages, type Serie } from "@qcm/commun/api";
 import type { ImageQcm, TypeQuestion } from "@qcm/commun/api";
 
 export * from "@qcm/commun/api";
@@ -81,17 +81,10 @@ export const api = {
 
 // ---------------------------------------------------------------- passation
 
-export interface Critere {
-  domaine_id: number;
-  niveau_min: number;
-  niveau_max: number;
-  nombre: number;
-}
-
 export const passation = {
   ...deroulement,
-  disponibles: (domaineId: number, niveauMin: number, niveauMax: number) =>
-    invoke<number>("disponibles", { domaineId, niveauMin, niveauMax }),
+  disponibles: (domaineId: number, niveauMin: number, niveauMax: number, typeQuestion: ChoixType) =>
+    invoke<number>("disponibles", { domaineId, niveauMin, niveauMax, typeQuestion }),
   demarrer: (critere: Critere, reglages: Reglages) =>
     invoke<Serie>("demarrer_test", { critere, reglages }),
 };
@@ -114,6 +107,8 @@ export interface DemandeExport {
   /** Domaines à inclure ; vide : tous. */
   domaines: number[];
   reglages: Reglages;
+  /** Type de questions imposé dans chaque série ; `null` : au choix du candidat. */
+  type_questions: ChoixType;
   mot_de_passe: string;
 }
 
@@ -133,6 +128,7 @@ export interface PaquetVerifie {
   nb_questions: number;
   domaines: { nom: string; questions: number }[];
   reglages: Reglages;
+  type_impose: ChoixType;
   empreinte: string;
   connu: boolean;
 }

@@ -38,7 +38,7 @@
       "nsis": {
         "languages": ["French"],
         "displayLanguageSelector": false,
-        "installMode": "perMachine"
+        "installMode": "both"
       }
     }
   }

@@ -1,6 +1,6 @@
 // Appels au cœur Rust du Candidat (src-tauri/src/lib.rs).
 import { invoke } from "@tauri-apps/api/core";
-import { deroulement, type Reglages, type Serie } from "@qcm/commun/api";
+import { deroulement, type ChoixType, type Critere, type Reglages, type Serie } from "@qcm/commun/api";
 
 export * from "@qcm/commun/api";
 
@@ -17,6 +17,8 @@ export interface InfoPaquet {
   cree_le: string;
   nb_questions: number;
   reglages: Reglages;
+  /** Type de questions imposé par le Concepteur ; `null` : au choix du candidat. */
+  type_impose: ChoixType;
   domaines: DomaineInfo[];
 }
 
@@ -33,20 +35,13 @@ export interface LigneHistorique {
   total: number;
 }
 
-export interface Critere {
-  domaine_id: number;
-  niveau_min: number;
-  niveau_max: number;
-  nombre: number;
-}
-
 export const candidat = {
   ...deroulement,
   info: () => invoke<Info>("info"),
   installer: (chemin: string, motDePasse: string) =>
     invoke<Info>("installer_paquet", { chemin, motDePasse }),
-  disponibles: (domaineId: number, niveauMin: number, niveauMax: number) =>
-    invoke<number>("disponibles", { domaineId, niveauMin, niveauMax }),
+  disponibles: (domaineId: number, niveauMin: number, niveauMax: number, typeQuestion: ChoixType) =>
+    invoke<number>("disponibles", { domaineId, niveauMin, niveauMax, typeQuestion }),
   demarrer: (critere: Critere, identite: { nom: string; prenom: string } | null) =>
     invoke<Serie>("demarrer_test", { critere, candidat: identite }),
   historique: () => invoke<LigneHistorique[]>("historique"),

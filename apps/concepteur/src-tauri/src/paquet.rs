@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use zeroize::Zeroizing;
 
-use crate::dto::{ErreurApi, ReglagesDto};
+use crate::dto::{ErreurApi, ReglagesDto, TypeDto};
 use crate::{Etat, Reponse};
 
 /// Titre affiché par le Candidat, retenu d'un export à l'autre.
@@ -73,6 +73,9 @@ pub struct DemandeExport {
     /// Domaines à inclure ; vide : tous.
     domaines: Vec<i64>,
     reglages: ReglagesDto,
+    /// Type de questions imposé dans chaque série ; absent : au choix du candidat.
+    #[serde(default)]
+    type_questions: Option<TypeDto>,
     mot_de_passe: Zeroizing<String>,
 }
 
@@ -125,6 +128,7 @@ pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse
         titre: demande.titre.trim().to_owned(),
         cree_le: cree_le.clone(),
         reglages: demande.reglages.into(),
+        type_questions: demande.type_questions.map(Into::into),
     };
     let export = exporter(&questions, &domaines, &options, &demande.mot_de_passe)?;
     fs::write(&demande.chemin, &export.fichier)
@@ -171,6 +175,7 @@ pub struct PaquetVerifie {
     nb_questions: usize,
     domaines: Vec<DomaineVerifie>,
     reglages: ReglagesDto,
+    type_impose: Option<TypeDto>,
     empreinte: String,
     /// Vrai si ce paquet figure dans l'historique de cette base.
     connu: bool,
@@ -207,10 +212,11 @@ pub fn verifier_paquet(
             .iter()
             .map(|d| DomaineVerifie {
                 nom: d.nom.clone(),
-                questions: paquet.disponibles(d.id, 1, u32::MAX).len(),
+                questions: paquet.disponibles(d.id, 1, u32::MAX, None).len(),
             })
             .collect(),
         reglages: ReglagesDto::depuis(&r),
+        type_impose: paquet.type_impose().map(Into::into),
         empreinte,
         connu,
     })

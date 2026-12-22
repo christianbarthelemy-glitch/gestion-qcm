@@ -88,6 +88,8 @@ pub struct FiltreQuestions {
     pub niveau_min: Option<u32>,
     pub niveau_max: Option<u32>,
     pub actives_seulement: bool,
+    /// `None` : les deux types de questions.
+    pub type_question: Option<TypeQuestion>,
 }
 
 /// Nombre de questions actives pour un domaine et un niveau.
@@ -466,6 +468,7 @@ impl Base {
                AND (?2 IS NULL OR niveau >= ?2)
                AND (?3 IS NULL OR niveau <= ?3)
                AND (?4 = 0 OR active = 1)
+               AND (?5 IS NULL OR type = ?5)
              ORDER BY domaine_id, niveau, id",
         )?;
         let ids = req
@@ -474,7 +477,8 @@ impl Base {
                     filtre.domaine_id,
                     filtre.niveau_min,
                     filtre.niveau_max,
-                    filtre.actives_seulement
+                    filtre.actives_seulement,
+                    filtre.type_question.map(TypeQuestion::code)
                 ],
                 |r| r.get(0),
             )?
@@ -532,17 +536,25 @@ impl Base {
         Ok(resumes)
     }
 
-    /// Nombre de questions actives qu'un candidat peut obtenir avec ce domaine et ces niveaux.
+    /// Nombre de questions actives qu'un candidat peut obtenir avec ce domaine, ces niveaux
+    /// et, s'il est précisé, ce type de questions.
     pub fn compter_disponibles(
         &self,
         domaine_id: i64,
         niveau_min: u32,
         niveau_max: u32,
+        type_question: Option<TypeQuestion>,
     ) -> Resultat<usize> {
         let nombre: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM question
-             WHERE domaine_id = ?1 AND niveau BETWEEN ?2 AND ?3 AND active = 1",
-            params![domaine_id, niveau_min, niveau_max],
+             WHERE domaine_id = ?1 AND niveau BETWEEN ?2 AND ?3 AND active = 1
+               AND (?4 IS NULL OR type = ?4)",
+            params![
+                domaine_id,
+                niveau_min,
+                niveau_max,
+                type_question.map(TypeQuestion::code)
+            ],
             |r| r.get(0),
         )?;
         Ok(nombre as usize)
@@ -582,6 +594,7 @@ impl Base {
             niveau_min: Some(critere.niveau_min),
             niveau_max: Some(critere.niveau_max),
             actives_seulement: true,
+            type_question: critere.type_question,
         })?;
         tirer(&disponibles, critere.nombre, rng)?
             .into_iter()

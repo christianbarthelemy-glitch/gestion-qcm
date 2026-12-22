@@ -10,7 +10,9 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
 use qcm_core::{CritereSerie, Passation, Question, Reponse as ReponseQcm};
-use qcm_interface::{BilanSerieDto, CorrectionDto, CritereDto, ErreurApi, ReglagesDto, SerieDto};
+use qcm_interface::{
+    BilanSerieDto, CorrectionDto, CritereDto, ErreurApi, ReglagesDto, SerieDto, TypeDto,
+};
 use qcm_paquet::{CleSecrete, Copie, PaquetOuvert, ReponseCopie, TypePaquet};
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
@@ -106,6 +108,8 @@ struct InfoPaquet {
     cree_le: String,
     nb_questions: usize,
     reglages: ReglagesDto,
+    /// Type de questions imposé par le Concepteur ; `null` : au choix du candidat.
+    type_impose: Option<TypeDto>,
     domaines: Vec<DomaineInfo>,
 }
 
@@ -122,6 +126,7 @@ fn info_paquet(p: &PaquetOuvert) -> InfoPaquet {
         cree_le: p.cree_le().to_owned(),
         nb_questions: p.nombre_questions(),
         reglages: ReglagesDto::depuis(&p.reglages()),
+        type_impose: p.type_impose().map(Into::into),
         domaines: p
             .domaines()
             .iter()
@@ -176,9 +181,16 @@ fn disponibles(
     domaine_id: i64,
     niveau_min: u32,
     niveau_max: u32,
+    type_question: Option<TypeDto>,
 ) -> Reponse<usize> {
     Ok(verrou(&etat.paquet)?.as_ref().map_or(0, |a| {
-        a.disponibles(domaine_id, niveau_min, niveau_max).len()
+        a.disponibles(
+            domaine_id,
+            niveau_min,
+            niveau_max,
+            type_question.map(Into::into),
+        )
+        .len()
     }))
 }
 

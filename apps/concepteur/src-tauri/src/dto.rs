@@ -162,6 +162,7 @@ impl From<FiltreDto> for FiltreQuestions {
             niveau_min: f.niveau_min,
             niveau_max: f.niveau_max,
             actives_seulement: f.actives_seulement,
+            type_question: None,
         }
     }
 }

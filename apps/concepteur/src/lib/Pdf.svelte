@@ -1,9 +1,10 @@
 <script lang="ts">
   // Sujets PDF à remplir (à l'écran ou sur papier), corrigés, correction des PDF rendus.
   import { onMount, untrack } from "svelte";
+  import ChoixType from "@qcm/commun/ChoixType.svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
   import Images from "./Images.svelte";
-  import { enErreur, passation, pdf, type Domaine, type ImageQcm, type PdfCorrige } from "./api";
+  import { enErreur, passation, pdf, type Domaine, type ImageQcm, type PdfCorrige, type ChoixType as ChoixTypeValeur } from "./api";
 
   let { domaines }: { domaines: Domaine[] } = $props();
 
@@ -15,6 +16,7 @@
   let niveauMin = $state(1);
   let niveauMax = $state(3);
   let nombre = $state(20);
+  let typeQuestion = $state<ChoixTypeValeur>(null);
   let disponibles = $state<number | null>(null);
   let message = $state("");
   let erreur = $state("");
@@ -38,13 +40,13 @@
   });
 
   $effect(() => {
-    const [d, min, max] = [domaineId, niveauMin, niveauMax];
+    const [d, min, max, t] = [domaineId, niveauMin, niveauMax, typeQuestion];
     if (!d || min < 1 || max < min) {
       disponibles = 0;
       return;
     }
     passation
-      .disponibles(d, min, max)
+      .disponibles(d, min, max, t)
       .then((n) => (disponibles = n))
       .catch((e) => (erreur = enErreur(e).message));
   });
@@ -67,7 +69,7 @@
     if (!chemin.toLowerCase().endsWith(".pdf")) chemin += ".pdf";
     try {
       const r = await pdf.generer(
-        { domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre },
+        { domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre, type_question: typeQuestion },
         { organisme, titre, consignes, logo: logos[0] ?? null },
         chemin,
       );
@@ -122,6 +124,7 @@
           <div class="ligne">
             <label>Niveaux de <input type="number" min="1" bind:value={niveauMin} class="court" /></label>
             <label>à <input type="number" min={niveauMin} bind:value={niveauMax} class="court" /></label>
+            <ChoixType bind:valeur={typeQuestion} />
             <label>Nombre de questions <input type="number" min="1" max={disponibles ?? undefined} bind:value={nombre} class="court" /></label>
           </div>
           <p class={["discret", { erreur: disponibles !== null && !valide }]}>

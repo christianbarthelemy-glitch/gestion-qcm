@@ -35,7 +35,11 @@
     ],
     "windows": {
       "webviewInstallMode": { "type": "offlineInstaller" },
-      "nsis": { "languages": ["French"], "displayLanguageSelector": false }
+      "nsis": {
+        "languages": ["French"],
+        "displayLanguageSelector": false,
+        "installMode": "both"
+      }
     }
   }
 }

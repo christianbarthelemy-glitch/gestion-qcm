@@ -6,6 +6,7 @@
     api,
     enErreur,
     paquets,
+    type ChoixType,
     type CopieCorrigee,
     type Domaine,
     type InfoExport,
@@ -35,6 +36,7 @@
   let choisis = $state<number[]>(untrack(() => domaines.map((d) => d.id)));
   let mode = $state<"immediate" | "fin">("fin");
   let afficherCorrige = $state(true);
+  let typeImpose = $state<ChoixType>(null);
   let chrono = $state(false);
   let minutes = $state(20);
   let verifie = $state<PaquetVerifie | null>(null);
@@ -104,6 +106,7 @@
         duree_minutes: chrono ? minutes : null,
         afficher_corrige: !examen && afficherCorrige,
       },
+      type_questions: examen ? typeImpose : null,
       mot_de_passe: motDePasse,
     });
     motDePasse = confirmation = "";
@@ -166,10 +169,18 @@
           <legend>Correction et chronomètre</legend>
           {#if examen}
             <p class="discret">Examen : correction à la fin, sans corrigé ; les réponses sont enregistrées dans une copie chiffrée.</p>
+            <label>Type de questions
+              <select bind:value={typeImpose}>
+                <option value={null}>Toutes</option>
+                <option value="unique">Réponse unique seulement</option>
+                <option value="multiple">Réponses multiples seulement</option>
+              </select>
+            </label>
           {:else}
             <label class="choix"><input type="radio" bind:group={mode} value="immediate" /> Immédiate : juste ou faux après chaque question</label>
             <label class="choix"><input type="radio" bind:group={mode} value="fin" /> À la fin : résultat après la remise de la série</label>
             <label class="choix"><input type="checkbox" bind:checked={afficherCorrige} /> Montrer les bonnes réponses et les explications</label>
+            <p class="discret">Le candidat choisit lui-même le type de questions de chaque série.</p>
           {/if}
           <label class="choix">
             <input type="checkbox" bind:checked={chrono} /> Limiter la durée d'une série à
@@ -218,7 +229,7 @@
         <dt>Domaines</dt><dd>{verifie.domaines.map((d) => `${d.nom} (${d.questions})`).join(", ")}</dd>
         <dt>Correction</dt>
         <dd>
-          {verifie.reglages.mode === "immediate" ? "immédiate" : "à la fin"}{verifie.reglages.afficher_corrige ? ", avec corrigé" : ", sans corrigé"}{verifie.reglages.duree_minutes ? `, ${verifie.reglages.duree_minutes} min par série` : ", sans chronomètre"}
+          {verifie.type_impose ? (verifie.type_impose === "unique" ? "réponse unique seulement, " : "réponses multiples seulement, ") : ""}{verifie.reglages.mode === "immediate" ? "immédiate" : "à la fin"}{verifie.reglages.afficher_corrige ? ", avec corrigé" : ", sans corrigé"}{verifie.reglages.duree_minutes ? `, ${verifie.reglages.duree_minutes} min par série` : ", sans chronomètre"}
         </dd>
       </dl>
     </section>

@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager, State};
 
 use dto::{
     BilanSerieDto, CorrectionDto, CritereDto, DomaineDto, ErreurApi, FiltreDto, LigneBilanDto,
-    QuestionDto, ReglagesDto, ResumeDto, SerieDto,
+    QuestionDto, ReglagesDto, ResumeDto, SerieDto, TypeDto,
 };
 
 /// La base ouverte et le chemin de son fichier.
@@ -190,8 +190,16 @@ fn disponibles(
     domaine_id: i64,
     niveau_min: u32,
     niveau_max: u32,
+    type_question: Option<TypeDto>,
 ) -> Reponse<usize> {
-    etat.avec_base(|b| b.compter_disponibles(domaine_id, niveau_min, niveau_max))
+    etat.avec_base(|b| {
+        b.compter_disponibles(
+            domaine_id,
+            niveau_min,
+            niveau_max,
+            type_question.map(Into::into),
+        )
+    })
 }
 
 #[tauri::command]
