@@ -1,0 +1,13 @@
+[package]
+name = "qcm-core"
+version = "0.1.0"
+description = "Cœur du logiciel de gestion de QCM : modèle, règles, base SQLite, tirage et score"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# « bundled » compile SQLite avec le programme : rien à installer sur les postes Windows.
+rusqlite = { version = "0.37", features = ["bundled"] }
+rand = "0.9"
+thiserror = "2"

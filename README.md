@@ -6,3 +6,15 @@ Logiciel de gestion de QCM en deux parties :
 - **Candidat** (Windows 10 et 11, hors ligne) : propose des séries de questions à partir du paquet chiffré, sans pouvoir le déchiffrer ni l'exporter.
 
 Technologies : Tauri 2, Rust, SQLite, interface web. Tout est open source.
+
+## Organisation du code
+
+| Dossier | Contenu |
+| --- | --- |
+| `crates/qcm-core` | Cœur commun : modèle des questions, règles de cohérence, base SQLite, tirage sans doublon, score « tout ou rien » |
+
+## Lancer les tests
+
+```sh
+cargo test
+```

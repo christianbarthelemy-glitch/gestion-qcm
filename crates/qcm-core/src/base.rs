@@ -1,0 +1,563 @@
+//! La base SQLite du Concepteur : un seul fichier, en clair sur son poste.
+
+use std::path::Path;
+
+use rand::seq::SliceRandom;
+use rand::Rng;
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
+
+use crate::modele::{Domaine, FormatImage, Image, Question, Reponse, TypeQuestion};
+use crate::tirage::{tirer, CritereSerie};
+use crate::validation::valider;
+use crate::{Erreur, Resultat};
+
+/// Version du schéma écrite dans `PRAGMA user_version`.
+const VERSION_SCHEMA: i64 = 1;
+
+const SCHEMA_V1: &str = r#"
+CREATE TABLE domaine (
+    id          INTEGER PRIMARY KEY,
+    nom         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE question (
+    id          INTEGER PRIMARY KEY,
+    domaine_id  INTEGER NOT NULL REFERENCES domaine(id) ON DELETE RESTRICT,
+    niveau      INTEGER NOT NULL CHECK (niveau >= 1),
+    type        TEXT NOT NULL CHECK (type IN ('unique', 'multiple')),
+    enonce      TEXT NOT NULL,
+    explication TEXT,
+    active      INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    cree_le     TEXT NOT NULL DEFAULT (datetime('now')),
+    modifie_le  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX question_tirage ON question (domaine_id, niveau, active);
+
+CREATE TABLE reponse (
+    id          INTEGER PRIMARY KEY,
+    question_id INTEGER NOT NULL REFERENCES question(id) ON DELETE CASCADE,
+    ordre       INTEGER NOT NULL,
+    texte       TEXT NOT NULL,
+    correcte    INTEGER NOT NULL CHECK (correcte IN (0, 1))
+);
+CREATE INDEX reponse_question ON reponse (question_id, ordre);
+
+-- Une image appartient soit à une question, soit à une proposition de réponse.
+CREATE TABLE image (
+    id          INTEGER PRIMARY KEY,
+    question_id INTEGER REFERENCES question(id) ON DELETE CASCADE,
+    reponse_id  INTEGER REFERENCES reponse(id) ON DELETE CASCADE,
+    ordre       INTEGER NOT NULL,
+    nom         TEXT NOT NULL,
+    mime        TEXT NOT NULL CHECK (mime IN ('image/png', 'image/jpeg')),
+    donnees     BLOB NOT NULL,
+    CHECK ((question_id IS NULL) <> (reponse_id IS NULL))
+);
+CREATE INDEX image_question ON image (question_id);
+CREATE INDEX image_reponse ON image (reponse_id);
+
+-- Historique des paquets chiffrés produits pour les candidats.
+CREATE TABLE export (
+    id           INTEGER PRIMARY KEY,
+    version      INTEGER NOT NULL,
+    type_paquet  TEXT NOT NULL CHECK (type_paquet IN ('entrainement', 'examen')),
+    cree_le      TEXT NOT NULL DEFAULT (datetime('now')),
+    nb_questions INTEGER NOT NULL,
+    empreinte    TEXT NOT NULL
+);
+
+-- Réglages du Concepteur : en-tête des PDF, options par défaut…
+CREATE TABLE parametre (
+    cle    TEXT PRIMARY KEY,
+    valeur TEXT NOT NULL
+);
+"#;
+
+/// Critères de recherche des questions dans le Concepteur.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FiltreQuestions {
+    pub domaine_id: Option<i64>,
+    pub niveau_min: Option<u32>,
+    pub niveau_max: Option<u32>,
+    pub actives_seulement: bool,
+}
+
+/// Nombre de questions actives pour un domaine et un niveau.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LigneBilan {
+    pub domaine_id: i64,
+    pub domaine: String,
+    pub niveau: u32,
+    pub nombre: usize,
+}
+
+pub struct Base {
+    conn: Connection,
+}
+
+impl Base {
+    /// Ouvre la base (la crée si le fichier n'existe pas) et met son schéma à jour.
+    pub fn ouvrir(chemin: impl AsRef<Path>) -> Resultat<Self> {
+        Self::preparer(Connection::open(chemin)?)
+    }
+
+    /// Base temporaire en mémoire, pour les essais et les tests.
+    pub fn en_memoire() -> Resultat<Self> {
+        Self::preparer(Connection::open_in_memory()?)
+    }
+
+    fn preparer(conn: Connection) -> Resultat<Self> {
+        conn.pragma_update(None, "foreign_keys", true)?;
+        let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        if version > VERSION_SCHEMA {
+            return Err(Erreur::BasePlusRecente {
+                trouve: version,
+                attendu: VERSION_SCHEMA,
+            });
+        }
+        if version < 1 {
+            conn.execute_batch(&format!(
+                "BEGIN; {SCHEMA_V1} PRAGMA user_version = 1; COMMIT;"
+            ))?;
+        }
+        Ok(Base { conn })
+    }
+
+    // ---------------------------------------------------------------- domaines
+
+    pub fn creer_domaine(&self, nom: &str, description: &str) -> Resultat<Domaine> {
+        let nom = nom.trim();
+        if nom.is_empty() {
+            return Err(Erreur::NomDomaineVide);
+        }
+        if self.domaine_par_nom(nom)?.is_some() {
+            return Err(Erreur::DomaineExiste(nom.to_string()));
+        }
+        self.conn.execute(
+            "INSERT INTO domaine (nom, description) VALUES (?1, ?2)",
+            params![nom, description.trim()],
+        )?;
+        Ok(Domaine {
+            id: self.conn.last_insert_rowid(),
+            nom: nom.to_string(),
+            description: description.trim().to_string(),
+        })
+    }
+
+    pub fn domaines(&self) -> Resultat<Vec<Domaine>> {
+        let mut req = self
+            .conn
+            .prepare("SELECT id, nom, description FROM domaine ORDER BY nom COLLATE NOCASE")?;
+        let lignes = req.query_map([], |r| {
+            Ok(Domaine {
+                id: r.get(0)?,
+                nom: r.get(1)?,
+                description: r.get(2)?,
+            })
+        })?;
+        Ok(lignes.collect::<Result<_, _>>()?)
+    }
+
+    pub fn domaine(&self, id: i64) -> Resultat<Domaine> {
+        self.conn
+            .query_row(
+                "SELECT id, nom, description FROM domaine WHERE id = ?1",
+                [id],
+                |r| {
+                    Ok(Domaine {
+                        id: r.get(0)?,
+                        nom: r.get(1)?,
+                        description: r.get(2)?,
+                    })
+                },
+            )
+            .optional()?
+            .ok_or(Erreur::Introuvable {
+                objet: "domaine",
+                id,
+            })
+    }
+
+    fn domaine_par_nom(&self, nom: &str) -> Resultat<Option<i64>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id FROM domaine WHERE nom = ?1 COLLATE NOCASE",
+                [nom],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn modifier_domaine(&self, domaine: &Domaine) -> Resultat<()> {
+        let nom = domaine.nom.trim();
+        if nom.is_empty() {
+            return Err(Erreur::NomDomaineVide);
+        }
+        if let Some(autre) = self.domaine_par_nom(nom)? {
+            if autre != domaine.id {
+                return Err(Erreur::DomaineExiste(nom.to_string()));
+            }
+        }
+        let modifies = self.conn.execute(
+            "UPDATE domaine SET nom = ?1, description = ?2 WHERE id = ?3",
+            params![nom, domaine.description.trim(), domaine.id],
+        )?;
+        if modifies == 0 {
+            return Err(Erreur::Introuvable {
+                objet: "domaine",
+                id: domaine.id,
+            });
+        }
+        Ok(())
+    }
+
+    /// Supprime un domaine vide. Un domaine qui contient des questions est refusé.
+    pub fn supprimer_domaine(&self, id: i64) -> Resultat<()> {
+        let questions: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM question WHERE domaine_id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        if questions > 0 {
+            return Err(Erreur::DomaineNonVide {
+                questions: questions as usize,
+            });
+        }
+        if self
+            .conn
+            .execute("DELETE FROM domaine WHERE id = ?1", [id])?
+            == 0
+        {
+            return Err(Erreur::Introuvable {
+                objet: "domaine",
+                id,
+            });
+        }
+        Ok(())
+    }
+
+    // --------------------------------------------------------------- questions
+
+    /// Vérifie et enregistre une nouvelle question ; renvoie son identifiant.
+    pub fn creer_question(&mut self, question: &Question) -> Resultat<i64> {
+        valider(question).map_err(Erreur::Validation)?;
+        self.domaine(question.domaine_id)?;
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO question (domaine_id, niveau, type, enonce, explication, active)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                question.domaine_id,
+                question.niveau,
+                question.type_question.code(),
+                question.enonce,
+                question.explication,
+                question.active,
+            ],
+        )?;
+        let id = tx.last_insert_rowid();
+        inserer_contenu(&tx, id, question)?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// Remplace entièrement une question existante (énoncé, réponses et images).
+    ///
+    /// Les réponses et les images reçoivent de nouveaux identifiants.
+    pub fn modifier_question(&mut self, question: &Question) -> Resultat<()> {
+        let id = question.id.ok_or(Erreur::QuestionNonEnregistree)?;
+        valider(question).map_err(Erreur::Validation)?;
+        self.domaine(question.domaine_id)?;
+        let tx = self.conn.transaction()?;
+        let modifiees = tx.execute(
+            "UPDATE question SET domaine_id = ?1, niveau = ?2, type = ?3, enonce = ?4,
+                    explication = ?5, active = ?6, modifie_le = datetime('now')
+             WHERE id = ?7",
+            params![
+                question.domaine_id,
+                question.niveau,
+                question.type_question.code(),
+                question.enonce,
+                question.explication,
+                question.active,
+                id,
+            ],
+        )?;
+        if modifiees == 0 {
+            return Err(Erreur::Introuvable {
+                objet: "question",
+                id,
+            });
+        }
+        // Les images des réponses partent avec les réponses (ON DELETE CASCADE).
+        tx.execute("DELETE FROM reponse WHERE question_id = ?1", [id])?;
+        tx.execute("DELETE FROM image WHERE question_id = ?1", [id])?;
+        inserer_contenu(&tx, id, question)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn supprimer_question(&self, id: i64) -> Resultat<()> {
+        if self
+            .conn
+            .execute("DELETE FROM question WHERE id = ?1", [id])?
+            == 0
+        {
+            return Err(Erreur::Introuvable {
+                objet: "question",
+                id,
+            });
+        }
+        Ok(())
+    }
+
+    /// Active ou désactive une question sans la supprimer.
+    pub fn definir_active(&self, id: i64, active: bool) -> Resultat<()> {
+        let modifiees = self.conn.execute(
+            "UPDATE question SET active = ?1, modifie_le = datetime('now') WHERE id = ?2",
+            params![active, id],
+        )?;
+        if modifiees == 0 {
+            return Err(Erreur::Introuvable {
+                objet: "question",
+                id,
+            });
+        }
+        Ok(())
+    }
+
+    pub fn question(&self, id: i64) -> Resultat<Question> {
+        let mut question = self
+            .conn
+            .query_row(
+                "SELECT id, domaine_id, niveau, type, enonce, explication, active
+                 FROM question WHERE id = ?1",
+                [id],
+                |r| {
+                    let code: String = r.get(3)?;
+                    Ok(Question {
+                        id: Some(r.get(0)?),
+                        domaine_id: r.get(1)?,
+                        niveau: r.get(2)?,
+                        type_question: TypeQuestion::depuis_code(&code).ok_or_else(|| {
+                            rusqlite::Error::InvalidColumnType(
+                                3,
+                                "type".into(),
+                                rusqlite::types::Type::Text,
+                            )
+                        })?,
+                        enonce: r.get(4)?,
+                        explication: r.get(5)?,
+                        active: r.get(6)?,
+                        reponses: Vec::new(),
+                        images: Vec::new(),
+                    })
+                },
+            )
+            .optional()?
+            .ok_or(Erreur::Introuvable {
+                objet: "question",
+                id,
+            })?;
+
+        question.images = self.images("question_id", id)?;
+        let mut req = self.conn.prepare(
+            "SELECT id, texte, correcte FROM reponse WHERE question_id = ?1 ORDER BY ordre",
+        )?;
+        let reponses = req
+            .query_map([id], |r| {
+                Ok(Reponse {
+                    id: Some(r.get(0)?),
+                    texte: r.get(1)?,
+                    correcte: r.get(2)?,
+                    images: Vec::new(),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        for mut reponse in reponses {
+            reponse.images = self.images("reponse_id", reponse.id.unwrap_or_default())?;
+            question.reponses.push(reponse);
+        }
+        Ok(question)
+    }
+
+    fn images(&self, colonne: &'static str, id: i64) -> Resultat<Vec<Image>> {
+        // `colonne` est toujours une constante du code, jamais une saisie.
+        let mut req = self.conn.prepare(&format!(
+            "SELECT id, nom, mime, donnees FROM image WHERE {colonne} = ?1 ORDER BY ordre"
+        ))?;
+        let images = req
+            .query_map([id], |r| {
+                let mime: String = r.get(2)?;
+                Ok(Image {
+                    id: Some(r.get(0)?),
+                    nom: r.get(1)?,
+                    format: FormatImage::depuis_mime(&mime).ok_or_else(|| {
+                        rusqlite::Error::InvalidColumnType(
+                            2,
+                            "mime".into(),
+                            rusqlite::types::Type::Text,
+                        )
+                    })?,
+                    donnees: r.get(3)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(images)
+    }
+
+    /// Identifiants des questions correspondant au filtre, par domaine, niveau puis création.
+    pub fn ids_questions(&self, filtre: &FiltreQuestions) -> Resultat<Vec<i64>> {
+        let mut req = self.conn.prepare(
+            "SELECT id FROM question
+             WHERE (?1 IS NULL OR domaine_id = ?1)
+               AND (?2 IS NULL OR niveau >= ?2)
+               AND (?3 IS NULL OR niveau <= ?3)
+               AND (?4 = 0 OR active = 1)
+             ORDER BY domaine_id, niveau, id",
+        )?;
+        let ids = req
+            .query_map(
+                params![
+                    filtre.domaine_id,
+                    filtre.niveau_min,
+                    filtre.niveau_max,
+                    filtre.actives_seulement
+                ],
+                |r| r.get(0),
+            )?
+            .collect::<Result<_, _>>()?;
+        Ok(ids)
+    }
+
+    pub fn questions(&self, filtre: &FiltreQuestions) -> Resultat<Vec<Question>> {
+        self.ids_questions(filtre)?
+            .into_iter()
+            .map(|id| self.question(id))
+            .collect()
+    }
+
+    /// Nombre de questions actives qu'un candidat peut obtenir avec ce domaine et ces niveaux.
+    pub fn compter_disponibles(
+        &self,
+        domaine_id: i64,
+        niveau_min: u32,
+        niveau_max: u32,
+    ) -> Resultat<usize> {
+        let nombre: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM question
+             WHERE domaine_id = ?1 AND niveau BETWEEN ?2 AND ?3 AND active = 1",
+            params![domaine_id, niveau_min, niveau_max],
+            |r| r.get(0),
+        )?;
+        Ok(nombre as usize)
+    }
+
+    /// Nombre de questions actives par domaine et par niveau.
+    pub fn bilan(&self) -> Resultat<Vec<LigneBilan>> {
+        let mut req = self.conn.prepare(
+            "SELECT d.id, d.nom, q.niveau, COUNT(*)
+             FROM question q JOIN domaine d ON d.id = q.domaine_id
+             WHERE q.active = 1
+             GROUP BY d.id, q.niveau
+             ORDER BY d.nom COLLATE NOCASE, q.niveau",
+        )?;
+        let lignes = req
+            .query_map([], |r| {
+                Ok(LigneBilan {
+                    domaine_id: r.get(0)?,
+                    domaine: r.get(1)?,
+                    niveau: r.get(2)?,
+                    nombre: r.get::<_, i64>(3)? as usize,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(lignes)
+    }
+
+    /// Tire une série de questions actives, sans doublon, avec les propositions mélangées.
+    pub fn tirer_serie<R: Rng + ?Sized>(
+        &self,
+        critere: &CritereSerie,
+        rng: &mut R,
+    ) -> Resultat<Vec<Question>> {
+        critere.verifier()?;
+        let disponibles = self.ids_questions(&FiltreQuestions {
+            domaine_id: Some(critere.domaine_id),
+            niveau_min: Some(critere.niveau_min),
+            niveau_max: Some(critere.niveau_max),
+            actives_seulement: true,
+        })?;
+        tirer(&disponibles, critere.nombre, rng)?
+            .into_iter()
+            .map(|id| {
+                let mut question = self.question(id)?;
+                question.reponses.shuffle(rng);
+                Ok(question)
+            })
+            .collect()
+    }
+
+    // -------------------------------------------------------------- paramètres
+
+    pub fn parametre(&self, cle: &str) -> Resultat<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT valeur FROM parametre WHERE cle = ?1", [cle], |r| {
+                r.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn definir_parametre(&self, cle: &str, valeur: &str) -> Resultat<()> {
+        self.conn.execute(
+            "INSERT INTO parametre (cle, valeur) VALUES (?1, ?2)
+             ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur",
+            params![cle, valeur],
+        )?;
+        Ok(())
+    }
+}
+
+/// Insère les réponses et les images d'une question déjà présente dans `question`.
+fn inserer_contenu(tx: &Transaction<'_>, question_id: i64, question: &Question) -> Resultat<()> {
+    for (ordre, image) in question.images.iter().enumerate() {
+        inserer_image(tx, "question_id", question_id, ordre, image)?;
+    }
+    for (ordre, reponse) in question.reponses.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO reponse (question_id, ordre, texte, correcte) VALUES (?1, ?2, ?3, ?4)",
+            params![question_id, ordre as i64, reponse.texte, reponse.correcte],
+        )?;
+        let reponse_id = tx.last_insert_rowid();
+        for (ordre_image, image) in reponse.images.iter().enumerate() {
+            inserer_image(tx, "reponse_id", reponse_id, ordre_image, image)?;
+        }
+    }
+    Ok(())
+}
+
+fn inserer_image(
+    tx: &Transaction<'_>,
+    colonne: &'static str,
+    proprietaire: i64,
+    ordre: usize,
+    image: &Image,
+) -> Resultat<()> {
+    // `colonne` est toujours une constante du code, jamais une saisie.
+    tx.execute(
+        &format!(
+            "INSERT INTO image ({colonne}, ordre, nom, mime, donnees) VALUES (?1, ?2, ?3, ?4, ?5)"
+        ),
+        params![
+            proprietaire,
+            ordre as i64,
+            image.nom,
+            image.format.mime(),
+            image.donnees
+        ],
+    )?;
+    Ok(())
+}

@@ -1,0 +1,312 @@
+use std::collections::HashSet;
+
+use qcm_core::{
+    Base, CritereSerie, Erreur, ErreurTirage, FiltreQuestions, FormatImage, Image, Question,
+    Reponse, TypeQuestion,
+};
+use rand::rngs::StdRng;
+use rand::SeedableRng;
+
+const PNG: [u8; 9] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0];
+const JPEG: [u8; 4] = [0xFF, 0xD8, 0xFF, 0xE0];
+
+fn image(nom: &str, format: FormatImage) -> Image {
+    Image {
+        id: None,
+        nom: nom.into(),
+        format,
+        donnees: match format {
+            FormatImage::Png => PNG.to_vec(),
+            FormatImage::Jpeg => JPEG.to_vec(),
+        },
+    }
+}
+
+fn question_simple(domaine_id: i64, niveau: u32, enonce: &str) -> Question {
+    Question::nouvelle(
+        domaine_id,
+        niveau,
+        TypeQuestion::Unique,
+        enonce,
+        vec![Reponse::texte("Oui", true), Reponse::texte("Non", false)],
+    )
+}
+
+#[test]
+fn cycle_complet_d_une_question_avec_images() {
+    let mut base = Base::en_memoire().unwrap();
+    let reseaux = base
+        .creer_domaine("Réseaux", "Protocoles et ports")
+        .unwrap();
+
+    let mut question = Question::nouvelle(
+        reseaux.id,
+        2,
+        TypeQuestion::Multiple,
+        "Lesquels fonctionnent au-dessus de TCP ?",
+        vec![
+            Reponse::texte("HTTP", true),
+            Reponse::texte("DNS (requête standard)", false),
+            Reponse::texte("SMTP", true),
+        ],
+    );
+    question.explication = Some("HTTP et SMTP utilisent TCP.".into());
+    question.images.push(image("schema.png", FormatImage::Png));
+    question.reponses[1]
+        .images
+        .push(image("dns.jpg", FormatImage::Jpeg));
+
+    let id = base.creer_question(&question).unwrap();
+    let lue = base.question(id).unwrap();
+    assert_eq!(lue.id, Some(id));
+    assert_eq!(lue.enonce, question.enonce);
+    assert_eq!(lue.explication, question.explication);
+    assert_eq!(lue.type_question, TypeQuestion::Multiple);
+    assert_eq!(lue.niveau, 2);
+    assert_eq!(lue.images.len(), 1);
+    assert_eq!(lue.images[0].donnees, PNG);
+    let textes: Vec<_> = lue.reponses.iter().map(|r| r.texte.as_str()).collect();
+    assert_eq!(textes, ["HTTP", "DNS (requête standard)", "SMTP"]);
+    assert_eq!(lue.reponses[1].images[0].format, FormatImage::Jpeg);
+    assert_eq!(lue.bonnes_reponses().len(), 2);
+
+    // Modification : une proposition en moins, plus d'images.
+    let mut modifiee = lue.clone();
+    modifiee.enonce = "Lequel fonctionne au-dessus de TCP ?".into();
+    modifiee.type_question = TypeQuestion::Unique;
+    modifiee.reponses = vec![Reponse::texte("HTTP", true), Reponse::texte("DNS", false)];
+    modifiee.images.clear();
+    base.modifier_question(&modifiee).unwrap();
+    let relue = base.question(id).unwrap();
+    assert_eq!(relue.enonce, "Lequel fonctionne au-dessus de TCP ?");
+    assert_eq!(relue.reponses.len(), 2);
+    assert!(relue.images.is_empty());
+
+    base.supprimer_question(id).unwrap();
+    assert!(matches!(
+        base.question(id),
+        Err(Erreur::Introuvable {
+            objet: "question",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn une_question_invalide_n_est_pas_enregistree() {
+    let mut base = Base::en_memoire().unwrap();
+    let d = base.creer_domaine("Sécurité", "").unwrap();
+    let mut q = question_simple(d.id, 1, "Q");
+    q.reponses[1].correcte = true; // deux bonnes réponses pour une question « unique »
+    assert!(matches!(
+        base.creer_question(&q),
+        Err(Erreur::Validation(_))
+    ));
+    assert!(base
+        .questions(&FiltreQuestions::default())
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn une_question_doit_appartenir_a_un_domaine_existant() {
+    let mut base = Base::en_memoire().unwrap();
+    assert!(matches!(
+        base.creer_question(&question_simple(42, 1, "Q")),
+        Err(Erreur::Introuvable {
+            objet: "domaine",
+            id: 42
+        })
+    ));
+}
+
+#[test]
+fn domaines_uniques_et_suppression_protegee() {
+    let mut base = Base::en_memoire().unwrap();
+    let d = base.creer_domaine("Réseaux", "").unwrap();
+    assert!(matches!(
+        base.creer_domaine("réseaux", ""),
+        Err(Erreur::DomaineExiste(_))
+    ));
+    assert!(matches!(
+        base.creer_domaine("  ", ""),
+        Err(Erreur::NomDomaineVide)
+    ));
+
+    let q = base.creer_question(&question_simple(d.id, 1, "Q")).unwrap();
+    assert!(matches!(
+        base.supprimer_domaine(d.id),
+        Err(Erreur::DomaineNonVide { questions: 1 })
+    ));
+    base.supprimer_question(q).unwrap();
+    base.supprimer_domaine(d.id).unwrap();
+    assert!(base.domaines().unwrap().is_empty());
+}
+
+#[test]
+fn renommer_un_domaine() {
+    let base = Base::en_memoire().unwrap();
+    let mut d = base.creer_domaine("Reseau", "").unwrap();
+    base.creer_domaine("Sécurité", "").unwrap();
+    d.nom = "Réseaux".into();
+    base.modifier_domaine(&d).unwrap();
+    assert_eq!(base.domaine(d.id).unwrap().nom, "Réseaux");
+    d.nom = "Sécurité".into();
+    assert!(matches!(
+        base.modifier_domaine(&d),
+        Err(Erreur::DomaineExiste(_))
+    ));
+}
+
+/// Base avec 2 domaines : Réseaux a 4 questions par niveau de 1 à 4, Sécurité en a 3 au niveau 1.
+fn base_de_test() -> (Base, i64, i64) {
+    let mut base = Base::en_memoire().unwrap();
+    let reseaux = base.creer_domaine("Réseaux", "").unwrap().id;
+    let securite = base.creer_domaine("Sécurité", "").unwrap().id;
+    for niveau in 1..=4 {
+        for n in 0..4 {
+            base.creer_question(&question_simple(reseaux, niveau, &format!("R{niveau}-{n}")))
+                .unwrap();
+        }
+    }
+    for n in 0..3 {
+        base.creer_question(&question_simple(securite, 1, &format!("S{n}")))
+            .unwrap();
+    }
+    (base, reseaux, securite)
+}
+
+#[test]
+fn serie_par_domaine_et_tranche_de_niveaux_sans_doublon() {
+    let (base, reseaux, _) = base_de_test();
+    let critere = CritereSerie {
+        domaine_id: reseaux,
+        niveau_min: 1,
+        niveau_max: 3,
+        nombre: 10,
+    };
+    assert_eq!(base.compter_disponibles(reseaux, 1, 3).unwrap(), 12);
+
+    let mut rng = StdRng::seed_from_u64(7);
+    for _ in 0..30 {
+        let serie = base.tirer_serie(&critere, &mut rng).unwrap();
+        assert_eq!(serie.len(), 10);
+        let ids: HashSet<_> = serie.iter().map(|q| q.id.unwrap()).collect();
+        assert_eq!(ids.len(), 10, "aucune question en double");
+        assert!(serie
+            .iter()
+            .all(|q| q.domaine_id == reseaux && (1..=3).contains(&q.niveau)));
+    }
+}
+
+#[test]
+fn serie_plafonnee_au_nombre_disponible() {
+    let (base, reseaux, securite) = base_de_test();
+    let mut rng = StdRng::seed_from_u64(8);
+    let critere = CritereSerie {
+        domaine_id: securite,
+        niveau_min: 1,
+        niveau_max: 3,
+        nombre: 4,
+    };
+    assert!(matches!(
+        base.tirer_serie(&critere, &mut rng),
+        Err(Erreur::Tirage(ErreurTirage::PasAssezDeQuestions {
+            demandees: 4,
+            disponibles: 3
+        }))
+    ));
+    // Exactement le nombre disponible : toutes les questions sortent.
+    let tout = base
+        .tirer_serie(
+            &CritereSerie {
+                nombre: 3,
+                ..critere
+            },
+            &mut rng,
+        )
+        .unwrap();
+    assert_eq!(tout.len(), 3);
+    assert_eq!(base.compter_disponibles(reseaux, 4, 4).unwrap(), 4);
+}
+
+#[test]
+fn les_questions_desactivees_ne_sont_pas_tirees() {
+    let (base, _, securite) = base_de_test();
+    let ids = base
+        .ids_questions(&FiltreQuestions {
+            domaine_id: Some(securite),
+            ..Default::default()
+        })
+        .unwrap();
+    base.definir_active(ids[0], false).unwrap();
+    assert_eq!(base.compter_disponibles(securite, 1, 1).unwrap(), 2);
+
+    let mut rng = StdRng::seed_from_u64(9);
+    for _ in 0..20 {
+        let serie = base
+            .tirer_serie(
+                &CritereSerie {
+                    domaine_id: securite,
+                    niveau_min: 1,
+                    niveau_max: 1,
+                    nombre: 2,
+                },
+                &mut rng,
+            )
+            .unwrap();
+        assert!(serie.iter().all(|q| q.id != Some(ids[0])));
+    }
+    // Elle reste visible dans le Concepteur.
+    assert_eq!(
+        base.questions(&FiltreQuestions {
+            domaine_id: Some(securite),
+            ..Default::default()
+        })
+        .unwrap()
+        .len(),
+        3
+    );
+}
+
+#[test]
+fn bilan_par_domaine_et_niveau() {
+    let (base, _, _) = base_de_test();
+    let bilan = base.bilan().unwrap();
+    assert_eq!(bilan.len(), 5);
+    assert_eq!(bilan[0].domaine, "Réseaux");
+    assert_eq!((bilan[0].niveau, bilan[0].nombre), (1, 4));
+    assert_eq!(bilan[4].domaine, "Sécurité");
+    assert_eq!((bilan[4].niveau, bilan[4].nombre), (1, 3));
+}
+
+#[test]
+fn parametres() {
+    let base = Base::en_memoire().unwrap();
+    assert_eq!(base.parametre("organisme").unwrap(), None);
+    base.definir_parametre("organisme", "Centre A").unwrap();
+    base.definir_parametre("organisme", "Centre B").unwrap();
+    assert_eq!(
+        base.parametre("organisme").unwrap().as_deref(),
+        Some("Centre B")
+    );
+}
+
+#[test]
+fn la_base_persiste_dans_un_fichier() {
+    let dossier = std::env::temp_dir().join(format!("qcm-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dossier).unwrap();
+    let chemin = dossier.join("banque.db");
+    let _ = std::fs::remove_file(&chemin);
+
+    let id = {
+        let mut base = Base::ouvrir(&chemin).unwrap();
+        let d = base.creer_domaine("Réseaux", "").unwrap();
+        base.creer_question(&question_simple(d.id, 1, "Persistante"))
+            .unwrap()
+    };
+    let base = Base::ouvrir(&chemin).unwrap();
+    assert_eq!(base.question(id).unwrap().enonce, "Persistante");
+    drop(base);
+    std::fs::remove_dir_all(&dossier).unwrap();
+}
