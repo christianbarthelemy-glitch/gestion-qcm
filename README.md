@@ -38,7 +38,25 @@ cd apps/candidat && npm run tauri dev
 npm run tauri build
 ```
 
-Au premier lancement, le Concepteur crée une base vide `banque-qcm.db` dans le dossier de données de l'utilisateur. Les boutons « Ouvrir une base… » et « Nouvelle base… » permettent d'en choisir une autre ; la dernière base ouverte est rouverte au démarrage suivant.
+Au premier lancement, le Concepteur crée une base vide `banque-qcm.db` dans le dossier de données de l'utilisateur. La dernière base ouverte est rouverte au démarrage suivant.
+
+Sous Windows, les deux installeurs demandent s'il faut installer le logiciel « pour moi » (sans compte administrateur) ou « pour tous les utilisateurs ».
+
+## Réglages du Concepteur
+
+La roue dentée en haut à droite ouvre les réglages :
+
+- **Base ouverte** : ouvrir une autre base, en créer une, ou la déplacer dans un autre dossier ;
+- **En-tête des sujets PDF** : organisme, titre, consignes et logo, enregistrés dans la base ;
+- **Dossiers par défaut** pour les PDF, les bases et les paquets, retenus pour l'ordinateur (`reglages.json` dans le dossier de configuration) ;
+- **Fusionner des bases** dans une nouvelle : les domaines de même nom sont regroupés, une question identique (même domaine, même énoncé, mêmes propositions) n'est reprise qu'une fois, et une question de même énoncé mais différente est gardée et signalée « à vérifier » ;
+- **Diviser la base** : une nouvelle base par domaine, ou une base avec une sélection de domaines et de niveaux.
+
+Les bases d'origine ne sont jamais modifiées : chaque fusion ou division écrit de nouveaux fichiers, et refuse d'écraser un fichier existant.
+
+## Polices des PDF
+
+Les sujets PDF intègrent les polices Liberation Sans (normale et grasse, `crates/qcm-pdf/polices`), sous licence SIL Open Font License 1.1 et de mêmes dimensions qu'Arial : le sujet s'affiche et s'imprime à l'identique sur tous les postes, y compris le texte saisi dans les champs Nom, Prénom et Date.
 
 ## Paquets protégés par mot de passe
 

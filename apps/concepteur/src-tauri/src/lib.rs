@@ -3,6 +3,7 @@
 mod dto;
 mod paquet;
 mod pdf;
+mod reglages;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,10 +21,10 @@ use dto::{
 
 /// La base ouverte et le chemin de son fichier.
 #[derive(Default)]
-struct Etat(Mutex<Option<BaseOuverte>>);
+struct Etat(pub(crate) Mutex<Option<BaseOuverte>>);
 
 struct BaseOuverte {
-    chemin: PathBuf,
+    pub(crate) chemin: PathBuf,
     base: Base,
 }
 
@@ -47,12 +48,12 @@ impl Etat {
 }
 
 #[derive(Serialize)]
-struct InfoBase {
+pub(crate) struct InfoBase {
     chemin: String,
     nom: String,
 }
 
-fn info(chemin: &Path) -> InfoBase {
+pub(crate) fn info(chemin: &Path) -> InfoBase {
     InfoBase {
         chemin: chemin.display().to_string(),
         nom: chemin
@@ -70,7 +71,7 @@ fn fichier_derniere_base(app: &AppHandle) -> Option<PathBuf> {
         .map(|d| d.join("derniere-base.txt"))
 }
 
-fn ouvrir(app: &AppHandle, etat: &Etat, chemin: PathBuf) -> Reponse<InfoBase> {
+pub(crate) fn ouvrir(app: &AppHandle, etat: &Etat, chemin: PathBuf) -> Reponse<InfoBase> {
     if let Some(dossier) = chemin.parent() {
         fs::create_dir_all(dossier).map_err(|e| {
             ErreurApi::simple(format!("Impossible de créer le dossier de la base : {e}"))
@@ -315,6 +316,13 @@ pub fn run() {
             paquet::verifier_paquet,
             paquet::corriger_copies,
             pdf::en_tete_pdf,
+            pdf::enregistrer_en_tete_pdf,
+            reglages::reglages_poste,
+            reglages::enregistrer_reglages_poste,
+            reglages::deplacer_base,
+            reglages::fusionner_bases,
+            reglages::extraire_base,
+            reglages::diviser_base,
             pdf::generer_pdf,
             pdf::corriger_pdf,
         ])

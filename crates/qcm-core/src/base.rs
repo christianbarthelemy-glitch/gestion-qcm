@@ -149,6 +149,10 @@ impl Base {
         Self::preparer(Connection::open(chemin)?)
     }
 
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
+    }
+
     /// Base temporaire en mémoire, pour les essais et les tests.
     pub fn en_memoire() -> Resultat<Self> {
         Self::preparer(Connection::open_in_memory()?)

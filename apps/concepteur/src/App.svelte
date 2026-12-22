@@ -2,6 +2,7 @@
   // Fenêtre principale du Concepteur.
   import { onMount } from "svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
+  import { chargerDossiers, dossiers, proposer } from "./lib/dossiers.svelte";
   import { api, enErreur, type Domaine, type InfoBase, type Resume } from "./lib/api";
   import Bilan from "./lib/Bilan.svelte";
   import Domaines from "./lib/Domaines.svelte";
@@ -9,6 +10,7 @@
   import ListeQuestions from "./lib/ListeQuestions.svelte";
   import Paquet from "./lib/Paquet.svelte";
   import Pdf from "./lib/Pdf.svelte";
+  import Reglages from "./lib/Reglages.svelte";
   import Tester from "./lib/passation/Tester.svelte";
 
   const FILTRES = [{ name: "Base de QCM", extensions: ["db"] }];
@@ -17,7 +19,7 @@
   let domaines = $state<Domaine[]>([]);
   let resumes = $state<Resume[]>([]);
   let domaineChoisi = $state<number | null>(null);
-  let onglet = $state<"questions" | "bilan" | "tester" | "pdf" | "paquet">("questions");
+  let onglet = $state<"questions" | "bilan" | "tester" | "pdf" | "paquet" | "reglages">("questions");
   /** `undefined` : pas d'édition en cours ; `null` : nouvelle question. */
   let edition = $state<number | null | undefined>(undefined);
   let erreur = $state("");
@@ -53,12 +55,12 @@
   }
 
   async function ouvrirBase() {
-    const chemin = await open({ title: "Ouvrir une base de QCM", filters: FILTRES, multiple: false });
+    const chemin = await open({ title: "Ouvrir une base de QCM", filters: FILTRES, multiple: false, defaultPath: proposer(dossiers.dossier_bases) });
     await utiliser(typeof chemin === "string" ? chemin : null);
   }
 
   async function nouvelleBase() {
-    let chemin = await save({ title: "Créer une nouvelle base de QCM", filters: FILTRES, defaultPath: "banque-qcm.db" });
+    let chemin = await save({ title: "Créer une nouvelle base de QCM", filters: FILTRES, defaultPath: proposer(dossiers.dossier_bases, "banque-qcm.db") });
     if (chemin && !chemin.toLowerCase().endsWith(".db")) chemin += ".db";
     await utiliser(chemin);
   }
@@ -69,6 +71,7 @@
   }
 
   onMount(async () => {
+    await chargerDossiers();
     base = await api.baseActuelle();
     if (base) await recharger();
   });
@@ -86,8 +89,19 @@
     </nav>
     <div class="base">
       {#if base}<span class="discret" title={base.chemin}>Base : <strong>{base.nom}</strong></span>{/if}
-      <button onclick={ouvrirBase}>Ouvrir une base…</button>
-      <button onclick={nouvelleBase}>Nouvelle base…</button>
+      <button
+        class={["roue", { actif: onglet === "reglages" }]}
+        title="Réglages"
+        aria-label="Réglages"
+        onclick={() => { onglet = "reglages"; edition = undefined; }}
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M19.14 12.94a7.5 7.5 0 0 0 .05-.94 7.5 7.5 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.3 7.3 0 0 0-1.62-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.49.42l-.36 2.54a7.3 7.3 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.67 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54a.5.5 0 0 0 .49.42h3.84a.5.5 0 0 0 .49-.42l.36-2.54a7.3 7.3 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"
+          />
+        </svg>
+      </button>
     </div>
   </header>
 
@@ -102,8 +116,10 @@
         <button onclick={ouvrirBase}>Ouvrir une base…</button>
       </div>
     </main>
+  {:else if onglet === "reglages"}
+    <main class="seul">{#key base}<Reglages {base} {domaines} onBaseChangee={(b) => utiliser(b.chemin)} onOuvrir={ouvrirBase} onNouvelle={nouvelleBase} />{/key}</main>
   {:else if onglet === "pdf"}
-    <main class="seul">{#key base}<Pdf {domaines} />{/key}</main>
+    <main class="seul">{#key base}<Pdf {domaines} onReglages={() => (onglet = "reglages")} />{/key}</main>
   {:else if onglet === "paquet"}
     <main class="seul">{#key base}<Paquet {domaines} />{/key}</main>
   {:else if onglet === "tester"}
@@ -151,6 +167,10 @@
   }
   h1 {
     font-size: 17px;
+    white-space: nowrap;
+  }
+  .onglets button {
+    white-space: nowrap;
   }
   .onglets {
     display: flex;
@@ -178,6 +198,18 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .roue {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    color: var(--discret);
+  }
+  .roue:hover,
+  .roue.actif {
+    color: var(--accent);
+    background: var(--accent-clair);
   }
   .bandeau {
     margin: 12px 20px 0;

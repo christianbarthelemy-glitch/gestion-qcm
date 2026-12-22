@@ -3,15 +3,12 @@
   import { onMount, untrack } from "svelte";
   import ChoixType from "@qcm/commun/ChoixType.svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
-  import Images from "./Images.svelte";
-  import { enErreur, passation, pdf, type Domaine, type ImageQcm, type PdfCorrige, type ChoixType as ChoixTypeValeur } from "./api";
+  import { dossiers, proposer } from "./dossiers.svelte";
+  import { enErreur, passation, pdf, type Domaine, type EnTetePdf, type PdfCorrige, type ChoixType as ChoixTypeValeur } from "./api";
 
-  let { domaines }: { domaines: Domaine[] } = $props();
+  let { domaines, onReglages }: { domaines: Domaine[]; onReglages: () => void } = $props();
 
-  let organisme = $state("");
-  let titre = $state("");
-  let consignes = $state("");
-  let logos = $state<ImageQcm[]>([]);
+  let enTete = $state<EnTetePdf | null>(null);
   let domaineId = $state(untrack(() => domaines[0]?.id ?? 0));
   let niveauMin = $state(1);
   let niveauMax = $state(3);
@@ -24,19 +21,10 @@
 
   onMount(async () => {
     try {
-      const e = await pdf.enTete();
-      organisme = e.organisme;
-      titre = e.titre;
-      consignes = e.consignes;
-      logos = e.logo ? [e.logo] : [];
+      enTete = await pdf.enTete();
     } catch (e) {
       erreur = enErreur(e).message;
     }
-  });
-
-  // Un seul logo : le dernier ajouté remplace le précédent.
-  $effect(() => {
-    if (logos.length > 1) logos = [logos[logos.length - 1]];
   });
 
   $effect(() => {
@@ -63,14 +51,13 @@
     let chemin = await save({
       title: "Enregistrer le sujet",
       filters: [{ name: "PDF", extensions: ["pdf"] }],
-      defaultPath: `${nomFichier(titre)}.pdf`,
+      defaultPath: proposer(dossiers.dossier_pdf, `${nomFichier(enTete?.titre ?? "")}.pdf`),
     });
     if (!chemin) return;
     if (!chemin.toLowerCase().endsWith(".pdf")) chemin += ".pdf";
     try {
       const r = await pdf.generer(
         { domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre, type_question: typeQuestion },
-        { organisme, titre, consignes, logo: logos[0] ?? null },
         chemin,
       );
       message = `Sujet de ${r.questions} questions enregistré, avec son corrigé : ${r.corrige}`;
@@ -84,6 +71,7 @@
     message = "";
     const choix = await open({
       title: "PDF remplis à corriger",
+      defaultPath: proposer(dossiers.dossier_pdf),
       filters: [{ name: "PDF", extensions: ["pdf"] }],
       multiple: true,
     });
@@ -105,10 +93,14 @@
     <form onsubmit={generer}>
       <fieldset>
         <legend>En-tête</legend>
-        <label>Organisme <input bind:value={organisme} class="large" placeholder="Ex. : Centre de formation de Lyon" /></label>
-        <label>Titre <input bind:value={titre} class="large" placeholder="Ex. : Sécurité informatique – niveau 1" /></label>
-        <label class="haut">Consignes <textarea bind:value={consignes} rows="2" class="large" placeholder="Ex. : Durée 30 minutes, calculatrice interdite."></textarea></label>
-        <div class="logo"><span>Logo</span><Images bind:images={logos} libelle={logos.length ? "Changer le logo" : "Ajouter un logo"} petit /></div>
+        <div class="resume-en-tete">
+          {#if enTete && (enTete.organisme || enTete.titre)}
+            <span>{[enTete.organisme, enTete.titre].filter(Boolean).join(" – ")}{enTete.logo ? ", avec logo" : ""}</span>
+          {:else}
+            <span class="discret">Aucun en-tête : le sujet commencera par les champs Nom, Prénom et Date.</span>
+          {/if}
+          <button type="button" onclick={onReglages}>Modifier dans les réglages…</button>
+        </div>
       </fieldset>
 
       <fieldset>
@@ -208,12 +200,6 @@
     align-items: center;
     gap: 8px;
   }
-  label.haut {
-    align-items: flex-start;
-  }
-  .large {
-    flex: 1;
-  }
   .court {
     width: 76px;
   }
@@ -221,10 +207,11 @@
     display: flex;
     gap: 16px;
   }
-  .logo {
+  .resume-en-tete {
     display: flex;
-    gap: 8px;
-    align-items: flex-start;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
   }
   .succes {
     background: var(--succes-clair);

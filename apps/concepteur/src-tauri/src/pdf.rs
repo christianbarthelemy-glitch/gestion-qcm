@@ -46,6 +46,14 @@ pub fn en_tete_pdf(etat: State<'_, Etat>) -> Reponse<EnTeteDto> {
         .unwrap_or_default())
 }
 
+/// Enregistre l'en-tête des sujets (fenêtre Réglages).
+#[tauri::command]
+pub fn enregistrer_en_tete_pdf(etat: State<'_, Etat>, en_tete: EnTeteDto) -> Reponse<()> {
+    en_tete.vers_en_tete()?;
+    let texte = serde_json::to_string(&en_tete).unwrap_or_default();
+    etat.avec_base(|b| b.definir_parametre(PARAMETRE_EN_TETE, &texte))
+}
+
 #[derive(Serialize)]
 pub struct PdfProduits {
     sujet: String,
@@ -62,23 +70,16 @@ fn chemin_corrige(sujet: &Path) -> PathBuf {
     sujet.with_file_name(format!("{base}-corrige.pdf"))
 }
 
-/// Tire une série et écrit le sujet à remplir et son corrigé.
+/// Tire une série et écrit le sujet à remplir et son corrigé, avec l'en-tête des Réglages.
 #[tauri::command]
 pub fn generer_pdf(
     etat: State<'_, Etat>,
     critere: CritereDto,
-    en_tete: EnTeteDto,
     chemin: String,
 ) -> Reponse<PdfProduits> {
-    let entete = en_tete.vers_en_tete()?;
+    let entete = en_tete_pdf(etat.clone())?.vers_en_tete()?;
     let critere = CritereSerie::from(critere);
-    let questions = etat.avec_base(|b| {
-        b.definir_parametre(
-            PARAMETRE_EN_TETE,
-            &serde_json::to_string(&en_tete).unwrap_or_default(),
-        )?;
-        b.tirer_serie(&critere, &mut rand::rng())
-    })?;
+    let questions = etat.avec_base(|b| b.tirer_serie(&critere, &mut rand::rng()))?;
     let sujet_pdf = pdf(sujet(&entete, &questions))?;
     let corrige_pdf = pdf(corrige(&entete, &questions))?;
     let chemin = PathBuf::from(chemin);

@@ -2,6 +2,7 @@
   // Paquet pour le logiciel Candidat : export chiffré par mot de passe, vérification, copies.
   import { onMount, untrack } from "svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
+  import { dossiers, proposer } from "./dossiers.svelte";
   import {
     api,
     enErreur,
@@ -93,7 +94,7 @@
     verifie = null;
     if (problemeMdp) throw new Error(problemeMdp);
     const version = info?.prochaine_version ?? 1;
-    let chemin = await save({ title: "Enregistrer le paquet", filters: FILTRE_PAQUET, defaultPath: `qcm-${typePaquet}-v${version}.qcmp` });
+    let chemin = await save({ title: "Enregistrer le paquet", filters: FILTRE_PAQUET, defaultPath: proposer(dossiers.dossier_paquets, `qcm-${typePaquet}-v${version}.qcmp`) });
     if (!chemin) return;
     if (!chemin.toLowerCase().endsWith(".qcmp")) chemin += ".qcmp";
     const ligne = await paquets.exporter({
@@ -115,7 +116,7 @@
 
   const verifier = () => action(async () => {
     verifie = null;
-    const chemin = await open({ title: "Vérifier un paquet", filters: FILTRE_PAQUET, multiple: false });
+    const chemin = await open({ title: "Vérifier un paquet", filters: FILTRE_PAQUET, multiple: false, defaultPath: proposer(dossiers.dossier_paquets) });
     if (typeof chemin !== "string") return;
     verifie = await paquets.verifier(chemin, mdpVerif);
     mdpVerif = "";
@@ -125,6 +126,7 @@
 
   const corrigerCopies = () => action(async () => {
     const choix = await open({
+      defaultPath: proposer(dossiers.dossier_paquets),
       title: "Copies d'examen à corriger",
       filters: [{ name: "Copie d'examen", extensions: ["qcmr"] }],
       multiple: true,

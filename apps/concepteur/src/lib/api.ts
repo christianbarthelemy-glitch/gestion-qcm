@@ -184,7 +184,46 @@ export interface PdfCorrige {
 
 export const pdf = {
   enTete: () => invoke<EnTetePdf>("en_tete_pdf"),
-  generer: (critere: Critere, enTete: EnTetePdf, chemin: string) =>
-    invoke<PdfProduits>("generer_pdf", { critere, enTete, chemin }),
+  enregistrerEnTete: (enTete: EnTetePdf) => invoke<void>("enregistrer_en_tete_pdf", { enTete }),
+  generer: (critere: Critere, chemin: string) => invoke<PdfProduits>("generer_pdf", { critere, chemin }),
   corriger: (chemins: string[]) => invoke<PdfCorrige[]>("corriger_pdf", { chemins }),
+};
+
+// -------------------------------------------------------------------- réglages
+
+export interface ReglagesPoste {
+  dossier_pdf: string | null;
+  dossier_bases: string | null;
+  dossier_paquets: string | null;
+}
+
+export interface QuestionSignalee {
+  base: string;
+  domaine: string;
+  enonce: string;
+}
+
+export interface RapportFusion {
+  chemin: string;
+  questions: number;
+  domaines: number;
+  doublons: QuestionSignalee[];
+  a_verifier: QuestionSignalee[];
+}
+
+export interface BaseProduite {
+  domaine: string;
+  chemin: string;
+  questions: number;
+}
+
+export const reglages = {
+  lire: () => invoke<ReglagesPoste>("reglages_poste"),
+  enregistrer: (reglages: ReglagesPoste) => invoke<void>("enregistrer_reglages_poste", { reglages }),
+  deplacerBase: (chemin: string) => invoke<InfoBase>("deplacer_base", { chemin }),
+  fusionner: (sources: string[], destination: string) =>
+    invoke<RapportFusion>("fusionner_bases", { sources, destination }),
+  extraire: (destination: string, selection: { domaines: number[]; niveau_min: number; niveau_max: number }) =>
+    invoke<number>("extraire_base", { destination, selection }),
+  diviser: (dossier: string) => invoke<BaseProduite[]>("diviser_base", { dossier }),
 };

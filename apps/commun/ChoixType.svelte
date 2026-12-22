@@ -19,3 +19,11 @@
     </select>
   </label>
 {/if}
+
+<style>
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+</style>
