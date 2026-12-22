@@ -7,6 +7,7 @@
   import Domaines from "./lib/Domaines.svelte";
   import EditeurQuestion from "./lib/EditeurQuestion.svelte";
   import ListeQuestions from "./lib/ListeQuestions.svelte";
+  import Tester from "./lib/passation/Tester.svelte";
 
   const FILTRES = [{ name: "Base de QCM", extensions: ["db"] }];
 
@@ -14,7 +15,7 @@
   let domaines = $state<Domaine[]>([]);
   let resumes = $state<Resume[]>([]);
   let domaineChoisi = $state<number | null>(null);
-  let onglet = $state<"questions" | "bilan">("questions");
+  let onglet = $state<"questions" | "bilan" | "tester">("questions");
   /** `undefined` : pas d'édition en cours ; `null` : nouvelle question. */
   let edition = $state<number | null | undefined>(undefined);
   let erreur = $state("");
@@ -77,6 +78,7 @@
     <nav class="onglets" aria-label="Sections">
       <button class={{ actif: onglet === "questions" }} onclick={() => (onglet = "questions")}>Questions</button>
       <button class={{ actif: onglet === "bilan" }} onclick={() => { onglet = "bilan"; edition = undefined; }}>Bilan</button>
+      <button class={{ actif: onglet === "tester" }} onclick={() => { onglet = "tester"; edition = undefined; }}>Tester comme un candidat</button>
     </nav>
     <div class="base">
       {#if base}<span class="discret" title={base.chemin}>Base : <strong>{base.nom}</strong></span>{/if}
@@ -96,6 +98,8 @@
         <button onclick={ouvrirBase}>Ouvrir une base…</button>
       </div>
     </main>
+  {:else if onglet === "tester"}
+    <main class="seul"><Tester {domaines} /></main>
   {:else if onglet === "bilan"}
     <main class="seul">{#key resumes}<Bilan />{/key}</main>
   {:else}

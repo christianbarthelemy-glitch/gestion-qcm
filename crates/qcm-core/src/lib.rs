@@ -4,16 +4,23 @@
 //! - [`validation`] : règles de cohérence d'une question ;
 //! - [`base`] : la base SQLite du Concepteur ;
 //! - [`tirage`] : séries de questions sans doublon ;
-//! - [`score`] : correction d'une réponse et calcul du score.
+//! - [`score`] : correction d'une réponse et calcul du score ;
+//! - [`passation`] : déroulement d'une série (modes de correction, chronomètre).
 
 pub mod base;
 pub mod modele;
+pub mod passation;
 pub mod score;
 pub mod tirage;
 pub mod validation;
 
 pub use base::{Base, FiltreQuestions, LigneBilan, ResumeQuestion};
 pub use modele::{Domaine, FormatImage, Image, Question, Reponse, TypeQuestion};
+pub use passation::{
+    Bilan, Correction, ErreurPassation, ModeCorrection, Passation, PropositionCandidat,
+    QuestionCandidat, Reglages,
+};
+pub use score::Score;
 pub use tirage::{CritereSerie, ErreurTirage};
 pub use validation::{valider, ErreurValidation};
 

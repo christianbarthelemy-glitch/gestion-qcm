@@ -4,12 +4,15 @@
     titre,
     message,
     libelle = "Supprimer",
+    danger = true,
     onConfirmer,
     onAnnuler,
   }: {
     titre: string;
     message: string;
     libelle?: string;
+    /** Bouton rouge pour une action destructrice. */
+    danger?: boolean;
     onConfirmer: () => void;
     onAnnuler: () => void;
   } = $props();
@@ -35,7 +38,7 @@
     <p>{message}</p>
     <div class="actions">
       <button onclick={onAnnuler}>Annuler</button>
-      <button class="principal danger-plein" onclick={onConfirmer}>{libelle}</button>
+      <button class={["principal", { "danger-plein": danger }]} onclick={onConfirmer}>{libelle}</button>
     </div>
   </div>
 </div>

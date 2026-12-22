@@ -4,9 +4,11 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
+use std::time::Duration;
+
 use qcm_core::{
-    Domaine, FiltreQuestions, FormatImage, Image, LigneBilan, Question, Reponse, ResumeQuestion,
-    TypeQuestion,
+    Bilan, Correction, CritereSerie, Domaine, FiltreQuestions, FormatImage, Image, LigneBilan,
+    ModeCorrection, Question, QuestionCandidat, Reglages, Reponse, ResumeQuestion, TypeQuestion,
 };
 
 /// Erreur renvoyée à l'interface : un message principal et, pour une question invalide,
@@ -289,6 +291,150 @@ impl From<LigneBilan> for LigneBilanDto {
     }
 }
 
+// ------------------------------------------------------------------ passation
+
+#[derive(Debug, Deserialize)]
+pub struct CritereDto {
+    pub domaine_id: i64,
+    pub niveau_min: u32,
+    pub niveau_max: u32,
+    pub nombre: usize,
+}
+
+impl From<CritereDto> for CritereSerie {
+    fn from(c: CritereDto) -> Self {
+        CritereSerie {
+            domaine_id: c.domaine_id,
+            niveau_min: c.niveau_min,
+            niveau_max: c.niveau_max,
+            nombre: c.nombre,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModeDto {
+    Immediate,
+    Fin,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct ReglagesDto {
+    pub mode: ModeDto,
+    /// Durée de la série en minutes ; absente : pas de chronomètre.
+    pub duree_minutes: Option<u32>,
+    pub afficher_corrige: bool,
+}
+
+impl From<ReglagesDto> for Reglages {
+    fn from(r: ReglagesDto) -> Self {
+        Reglages {
+            mode: match r.mode {
+                ModeDto::Immediate => ModeCorrection::Immediate,
+                ModeDto::Fin => ModeCorrection::AlaFin,
+            },
+            duree: r
+                .duree_minutes
+                .filter(|m| *m > 0)
+                .map(|m| Duration::from_secs(u64::from(m) * 60)),
+            afficher_corrige: r.afficher_corrige,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct PropositionDto {
+    pub id: i64,
+    pub texte: String,
+    pub images: Vec<ImageDto>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct QuestionCandidatDto {
+    pub enonce: String,
+    pub type_question: TypeDto,
+    pub images: Vec<ImageDto>,
+    pub propositions: Vec<PropositionDto>,
+}
+
+impl From<QuestionCandidat> for QuestionCandidatDto {
+    fn from(q: QuestionCandidat) -> Self {
+        QuestionCandidatDto {
+            enonce: q.enonce,
+            type_question: q.type_question.into(),
+            images: q.images.into_iter().map(Into::into).collect(),
+            propositions: q
+                .propositions
+                .into_iter()
+                .map(|p| PropositionDto {
+                    id: p.id,
+                    texte: p.texte,
+                    images: p.images.into_iter().map(Into::into).collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Ce que l'interface reçoit au début d'une série : jamais les bonnes réponses.
+#[derive(Debug, Serialize)]
+pub struct SerieDto {
+    pub questions: Vec<QuestionCandidatDto>,
+    pub reglages: ReglagesDto,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CorrectionDto {
+    pub juste: bool,
+    pub bonnes_reponses: Option<Vec<i64>>,
+    pub explication: Option<String>,
+}
+
+impl From<Correction> for CorrectionDto {
+    fn from(c: Correction) -> Self {
+        CorrectionDto {
+            juste: c.juste,
+            bonnes_reponses: c.bonnes_reponses,
+            explication: c.explication,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct LigneBilanSerieDto {
+    pub choix: Option<Vec<i64>>,
+    pub correction: CorrectionDto,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BilanSerieDto {
+    pub justes: usize,
+    pub total: usize,
+    pub pourcentage: u32,
+    pub temps_ecoule: bool,
+    pub lignes: Vec<LigneBilanSerieDto>,
+}
+
+impl From<Bilan> for BilanSerieDto {
+    fn from(b: Bilan) -> Self {
+        BilanSerieDto {
+            justes: b.score.justes,
+            total: b.score.total,
+            pourcentage: b.score.pourcentage(),
+            temps_ecoule: b.temps_ecoule,
+            lignes: b
+                .corrections
+                .into_iter()
+                .map(|(choix, correction)| LigneBilanSerieDto {
+                    choix,
+                    correction: correction.into(),
+                })
+                .collect(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +490,23 @@ mod tests {
             images: vec![],
         };
         assert_eq!(Question::try_from(dto).unwrap().explication, None);
+    }
+
+    #[test]
+    fn reglages_sans_chronometre() {
+        let r = Reglages::from(ReglagesDto {
+            mode: ModeDto::Fin,
+            duree_minutes: Some(0),
+            afficher_corrige: false,
+        });
+        assert_eq!(r.duree, None);
+        assert_eq!(r.mode, ModeCorrection::AlaFin);
+        let r = Reglages::from(ReglagesDto {
+            mode: ModeDto::Immediate,
+            duree_minutes: Some(20),
+            afficher_corrige: true,
+        });
+        assert_eq!(r.duree, Some(Duration::from_secs(1200)));
     }
 
     #[test]

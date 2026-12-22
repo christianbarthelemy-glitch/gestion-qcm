@@ -19,3 +19,4 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 base64 = "0.22"
+rand = "0.9"

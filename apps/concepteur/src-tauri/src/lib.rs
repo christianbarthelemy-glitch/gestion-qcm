@@ -5,12 +5,16 @@ mod dto;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Instant;
 
-use qcm_core::{Base, Question};
+use qcm_core::{Base, CritereSerie, Passation, Question};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
-use dto::{DomaineDto, ErreurApi, FiltreDto, LigneBilanDto, QuestionDto, ResumeDto};
+use dto::{
+    BilanSerieDto, CorrectionDto, CritereDto, DomaineDto, ErreurApi, FiltreDto, LigneBilanDto,
+    QuestionDto, ReglagesDto, ResumeDto, SerieDto,
+};
 
 /// La base ouverte et le chemin de son fichier.
 #[derive(Default)]
@@ -20,6 +24,10 @@ struct BaseOuverte {
     chemin: PathBuf,
     base: Base,
 }
+
+/// La série en cours dans le mode « Tester comme un candidat ».
+#[derive(Default)]
+struct EtatTest(Mutex<Option<Passation>>);
 
 type Reponse<T> = Result<T, ErreurApi>;
 
@@ -172,11 +180,96 @@ fn bilan(etat: State<'_, Etat>) -> Reponse<Vec<LigneBilanDto>> {
         .map(|l| l.into_iter().map(Into::into).collect())
 }
 
+// ------------------------------------------------- tester comme un candidat
+
+#[tauri::command]
+fn disponibles(
+    etat: State<'_, Etat>,
+    domaine_id: i64,
+    niveau_min: u32,
+    niveau_max: u32,
+) -> Reponse<usize> {
+    etat.avec_base(|b| b.compter_disponibles(domaine_id, niveau_min, niveau_max))
+}
+
+#[tauri::command]
+fn demarrer_test(
+    etat: State<'_, Etat>,
+    test: State<'_, EtatTest>,
+    critere: CritereDto,
+    reglages: ReglagesDto,
+) -> Reponse<SerieDto> {
+    let critere = CritereSerie::from(critere);
+    let questions = etat.avec_base(|b| b.tirer_serie(&critere, &mut rand::rng()))?;
+    let passation = Passation::commencer(questions, reglages.into(), Instant::now());
+    let serie = SerieDto {
+        questions: passation
+            .questions_candidat()
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+        reglages,
+    };
+    *verrouiller(&test)? = Some(passation);
+    Ok(serie)
+}
+
+fn verrouiller<'a>(
+    test: &'a State<'_, EtatTest>,
+) -> Reponse<std::sync::MutexGuard<'a, Option<Passation>>> {
+    test.0
+        .lock()
+        .map_err(|_| ErreurApi::simple("Erreur interne : série verrouillée."))
+}
+
+#[tauri::command]
+fn repondre(
+    test: State<'_, EtatTest>,
+    index: usize,
+    choix: Vec<i64>,
+) -> Reponse<Option<CorrectionDto>> {
+    let mut verrou = verrouiller(&test)?;
+    let passation = verrou
+        .as_mut()
+        .ok_or_else(|| ErreurApi::simple("Aucune série en cours."))?;
+    passation
+        .repondre(index, &choix, Instant::now())
+        .map(|c| c.map(Into::into))
+        .map_err(|e| ErreurApi::simple(e.to_string()))
+}
+
+#[tauri::command]
+fn effacer_reponse(test: State<'_, EtatTest>, index: usize) -> Reponse<()> {
+    let mut verrou = verrouiller(&test)?;
+    let passation = verrou
+        .as_mut()
+        .ok_or_else(|| ErreurApi::simple("Aucune série en cours."))?;
+    passation
+        .effacer(index, Instant::now())
+        .map_err(|e| ErreurApi::simple(e.to_string()))
+}
+
+#[tauri::command]
+fn terminer_test(test: State<'_, EtatTest>) -> Reponse<BilanSerieDto> {
+    let mut verrou = verrouiller(&test)?;
+    let passation = verrou
+        .as_mut()
+        .ok_or_else(|| ErreurApi::simple("Aucune série en cours."))?;
+    Ok(passation.terminer(Instant::now()).into())
+}
+
+#[tauri::command]
+fn abandonner_test(test: State<'_, EtatTest>) -> Reponse<()> {
+    *verrouiller(&test)? = None;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Etat::default())
+        .manage(EtatTest::default())
         .setup(|app| {
             let handle = app.handle().clone();
             if let Some(chemin) = chemin_de_demarrage(&handle) {
@@ -200,6 +293,12 @@ pub fn run() {
             supprimer_question,
             definir_active,
             bilan,
+            disponibles,
+            demarrer_test,
+            repondre,
+            effacer_reponse,
+            terminer_test,
+            abandonner_test,
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer le Concepteur");

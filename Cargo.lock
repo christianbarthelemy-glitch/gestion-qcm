@@ -2221,6 +2221,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "qcm-core",
+ "rand",
  "serde",
  "tauri",
  "tauri-build",

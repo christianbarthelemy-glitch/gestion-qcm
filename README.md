@@ -11,7 +11,7 @@ Technologies : Tauri 2, Rust, SQLite, Svelte. Tout est open source.
 
 | Dossier | Contenu |
 | --- | --- |
-| `crates/qcm-core` | Cœur commun : modèle des questions, règles de cohérence, base SQLite, tirage sans doublon, score « tout ou rien » |
+| `crates/qcm-core` | Cœur commun : modèle des questions, règles de cohérence, base SQLite, tirage sans doublon, déroulement d'une série (correction immédiate ou à la fin, chronomètre), score « tout ou rien » |
 | `apps/concepteur` | Logiciel Concepteur : interface Svelte (`src/`) et commandes Rust (`src-tauri/`) |
 
 ## Pour les développeurs

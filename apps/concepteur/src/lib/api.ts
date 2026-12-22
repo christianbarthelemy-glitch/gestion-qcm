@@ -99,3 +99,66 @@ export const api = {
 };
 
 export const urlImage = (image: ImageQcm) => `data:${image.mime};base64,${image.base64}`;
+
+// ---------------------------------------------------------------- passation
+
+export type Mode = "immediate" | "fin";
+
+export interface Reglages {
+  mode: Mode;
+  /** Durée en minutes ; `null` : pas de chronomètre. */
+  duree_minutes: number | null;
+  afficher_corrige: boolean;
+}
+
+export interface Critere {
+  domaine_id: number;
+  niveau_min: number;
+  niveau_max: number;
+  nombre: number;
+}
+
+export interface Proposition {
+  id: number;
+  texte: string;
+  images: ImageQcm[];
+}
+
+/** Question telle que la voit le candidat : sans l'indication des bonnes réponses. */
+export interface QuestionCandidat {
+  enonce: string;
+  type_question: TypeQuestion;
+  images: ImageQcm[];
+  propositions: Proposition[];
+}
+
+export interface Serie {
+  questions: QuestionCandidat[];
+  reglages: Reglages;
+}
+
+export interface Correction {
+  juste: boolean;
+  bonnes_reponses: number[] | null;
+  explication: string | null;
+}
+
+export interface BilanSerie {
+  justes: number;
+  total: number;
+  pourcentage: number;
+  temps_ecoule: boolean;
+  lignes: { choix: number[] | null; correction: Correction }[];
+}
+
+export const passation = {
+  disponibles: (domaineId: number, niveauMin: number, niveauMax: number) =>
+    invoke<number>("disponibles", { domaineId, niveauMin, niveauMax }),
+  demarrer: (critere: Critere, reglages: Reglages) =>
+    invoke<Serie>("demarrer_test", { critere, reglages }),
+  repondre: (index: number, choix: number[]) =>
+    invoke<Correction | null>("repondre", { index, choix }),
+  effacer: (index: number) => invoke<void>("effacer_reponse", { index }),
+  terminer: () => invoke<BilanSerie>("terminer_test"),
+  abandonner: () => invoke<void>("abandonner_test"),
+};
