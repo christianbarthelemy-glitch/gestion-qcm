@@ -17,6 +17,8 @@ tauri-build = { version = "2", features = [] }
 qcm-core = { path = "../../../crates/qcm-core" }
 qcm-paquet = { path = "../../../crates/qcm-paquet" }
 qcm-interface = { path = "../../../crates/qcm-interface" }
+qcm-pdf = { path = "../../../crates/qcm-pdf" }
+serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }

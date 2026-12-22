@@ -162,3 +162,36 @@ export const paquets = {
   exports: () => invoke<LigneExport[]>("exports"),
   verifier: (chemin: string) => invoke<PaquetVerifie>("verifier_paquet", { chemin }),
 };
+
+// ------------------------------------------------------------------------- PDF
+
+export interface EnTetePdf {
+  organisme: string;
+  titre: string;
+  consignes: string;
+  logo: ImageQcm | null;
+}
+
+export interface PdfProduits {
+  sujet: string;
+  corrige: string;
+  questions: number;
+}
+
+export interface PdfCorrige {
+  fichier: string;
+  erreur: string | null;
+  nom: string;
+  prenom: string;
+  date: string;
+  justes: number;
+  total: number;
+  modifiees: number[];
+}
+
+export const pdf = {
+  enTete: () => invoke<EnTetePdf>("en_tete_pdf"),
+  generer: (critere: Critere, enTete: EnTetePdf, chemin: string) =>
+    invoke<PdfProduits>("generer_pdf", { critere, enTete, chemin }),
+  corriger: (chemins: string[]) => invoke<PdfCorrige[]>("corriger_pdf", { chemins }),
+};

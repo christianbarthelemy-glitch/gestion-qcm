@@ -45,7 +45,7 @@ impl ErreurApi {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImageDto {
     pub id: Option<i64>,
     pub nom: String,

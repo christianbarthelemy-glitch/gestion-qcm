@@ -4,6 +4,7 @@ members = [
     "crates/qcm-core",
     "crates/qcm-paquet",
     "crates/qcm-interface",
+    "crates/qcm-pdf",
     "apps/concepteur/src-tauri",
     "apps/candidat/src-tauri",
 ]

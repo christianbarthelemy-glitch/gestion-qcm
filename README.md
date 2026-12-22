@@ -13,6 +13,7 @@ Technologies : Tauri 2, Rust, SQLite, Svelte. Tout est open source.
 | --- | --- |
 | `crates/qcm-core` | Cœur commun : modèle des questions, règles de cohérence, base SQLite, tirage sans doublon, déroulement d'une série (correction immédiate ou à la fin, chronomètre), score « tout ou rien » |
 | `crates/qcm-paquet` | Paquet `.qcmp` pour le logiciel Candidat : chaque énoncé et chaque correction chiffré à part (AES-256-GCM), fichier signé (Ed25519), paquet « examen » sans aucune bonne réponse, résultats d'examen scellés pour le seul Concepteur (X25519) |
+| `crates/qcm-pdf` | Sujet PDF à remplir (en-tête avec logo, champs Nom / Prénom / Date, boutons et cases à cocher), corrigé, lecture d'un sujet rempli pour le noter |
 | `crates/qcm-interface` | Objets JSON communs aux deux logiciels |
 | `apps/concepteur` | Logiciel Concepteur : interface Svelte (`src/`) et commandes Rust (`src-tauri/`) |
 | `apps/candidat` | Logiciel Candidat : séries d'entraînement, examen avec copie chiffrée, historique |

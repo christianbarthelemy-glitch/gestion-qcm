@@ -2,6 +2,7 @@
 
 mod dto;
 mod paquet;
+mod pdf;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -309,6 +310,9 @@ pub fn run() {
             paquet::exports,
             paquet::verifier_paquet,
             paquet::corriger_copies,
+            pdf::en_tete_pdf,
+            pdf::generer_pdf,
+            pdf::corriger_pdf,
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer le Concepteur");
