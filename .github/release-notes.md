@@ -1,9 +1,13 @@
+## Version 0.1.1
+
+Corrige la 0.1.0 : sous Windows, l'installation ne demande plus de compte administrateur.
+
 ## Windows (10 et 11)
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM Concepteur_0.1.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
-| `QCM Candidat_0.1.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
+| `QCM Concepteur_0.1.1_x64-setup.exe` | Les formateurs qui rédigent les questions |
+| `QCM Candidat_0.1.1_x64-setup.exe` | Les postes des candidats (sans Internet) |
 
 Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléchargement pendant l'installation.
 
@@ -25,6 +29,6 @@ Chaque fichier existe pour le Concepteur et pour le Candidat. Après l'installat
 - Séries d'un seul type de questions : toutes, réponse unique seulement ou réponses multiples seulement. Le candidat choisit en entraînement ; le Concepteur l'impose dans un paquet d'examen.
 - Réglages du Concepteur (roue dentée) : en-tête des PDF, base ouverte, dossiers par défaut, fusion de plusieurs bases en une nouvelle, division d'une base par domaine ou par sélection.
 - Sujets PDF avec polices intégrées (Liberation Sans) : affichage identique sur tous les postes.
-- Sous Windows, installation « pour moi » (sans compte administrateur) ou « pour tous les utilisateurs ».
+- Sous Windows, installation sans compte administrateur, pour le compte Windows qui lance l'installeur. Sur un poste à plusieurs comptes, installez le Candidat sous chaque compte qui doit l'utiliser ; le paquet installé, lui, est commun à tous les comptes.
 
 Les installeurs ne sont pas signés numériquement : Windows peut afficher « Windows a protégé votre ordinateur ». Cliquez sur « Informations complémentaires » puis « Exécuter quand même ».

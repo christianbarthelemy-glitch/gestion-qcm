@@ -40,7 +40,7 @@ npm run tauri build
 
 Au premier lancement, le Concepteur crée une base vide `banque-qcm.db` dans le dossier de données de l'utilisateur. La dernière base ouverte est rouverte au démarrage suivant.
 
-Sous Windows, les deux installeurs demandent s'il faut installer le logiciel « pour moi » (sans compte administrateur) ou « pour tous les utilisateurs ».
+Sous Windows, les deux installeurs s'installent sans compte administrateur, pour le compte Windows qui les lance.
 
 ## Réglages du Concepteur
 
