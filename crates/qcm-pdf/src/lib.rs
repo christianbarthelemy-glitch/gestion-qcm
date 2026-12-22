@@ -5,17 +5,18 @@
 //! propositions : `q3_42` est la question n° 3 (identifiant 42 dans la base) ; une
 //! proposition est `r57`. La lecture n'a donc besoin d'aucune autre information.
 
-mod metriques;
+mod polices;
 mod texte;
 
 use std::collections::BTreeMap;
 
 use image::{GenericImageView, ImageFormat};
 use miniz_oxide::deflate::{compress_to_vec_zlib, CompressionLevel};
-use pdf_writer::types::{AnnotationFlags, FieldFlags, FieldType};
+use pdf_writer::types::{AnnotationFlags, FieldFlags, FieldType, FontFlags};
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 use qcm_core::{FormatImage, Image, Question, TypeQuestion};
 
+use polices::police;
 use texte::{couper, largeur, winansi};
 
 #[derive(Debug, thiserror::Error)]
@@ -587,6 +588,40 @@ impl Document {
 
     // ------------------------------------------------------------------ fin
 
+    /// Écrit une police TrueType intégrée (fichier complet, compressé) en codage WinAnsi.
+    fn police_integree(&mut self, id: Ref, gras: bool) {
+        let p = police(gras);
+        let id_descripteur = self.reference();
+        let id_fichier = self.reference();
+        let compresse = compress_to_vec_zlib(p.donnees, CompressionLevel::BestCompression as u8);
+        self.pdf
+            .stream(id_fichier, &compresse)
+            .filter(Filter::FlateDecode)
+            .pair(Name(b"Length1"), p.donnees.len() as i32);
+        self.pdf
+            .font_descriptor(id_descripteur)
+            .name(Name(p.nom.as_bytes()))
+            .flags(FontFlags::NON_SYMBOLIC)
+            .bbox(Rect::new(p.boite[0], p.boite[1], p.boite[2], p.boite[3]))
+            .italic_angle(0.0)
+            .ascent(p.ascendante)
+            .descent(p.descendante)
+            .cap_height(p.hauteur_capitales)
+            .stem_v(if gras { 140.0 } else { 80.0 })
+            .font_file2(id_fichier);
+        let mut dict = self.pdf.indirect(id).dict();
+        dict.pair(Name(b"Type"), Name(b"Font"));
+        dict.pair(Name(b"Subtype"), Name(b"TrueType"));
+        dict.pair(Name(b"BaseFont"), Name(p.nom.as_bytes()));
+        dict.pair(Name(b"FirstChar"), 32);
+        dict.pair(Name(b"LastChar"), 255);
+        dict.insert(Name(b"Widths"))
+            .array()
+            .items(p.largeurs[32..].iter().map(|&l| f32::from(l)));
+        dict.pair(Name(b"FontDescriptor"), id_descripteur);
+        dict.pair(Name(b"Encoding"), Name(b"WinAnsiEncoding"));
+    }
+
     fn terminer(mut self, en_tete: &EnTete, formulaire: bool) -> Vec<u8> {
         let catalogue = Ref::new(1);
         let arbre = Ref::new(2);
@@ -644,14 +679,8 @@ impl Document {
             p.finish();
         }
         self.pdf.pages(arbre).kids(ids).count(total as i32);
-        for (id, nom) in [
-            (police, &b"Helvetica"[..]),
-            (police_gras, b"Helvetica-Bold"),
-        ] {
-            self.pdf
-                .type1_font(id)
-                .base_font(Name(nom))
-                .encoding_predefined(Name(b"WinAnsiEncoding"));
+        for (id, gras) in [(police, false), (police_gras, true)] {
+            self.police_integree(id, gras);
         }
         let mut cat = self.pdf.catalog(catalogue);
         cat.pages(arbre);

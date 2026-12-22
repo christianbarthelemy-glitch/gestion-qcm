@@ -1,6 +1,6 @@
 //! Texte en codage WinAnsi (Windows-1252) : mesure et coupure en lignes.
 
-use crate::metriques::{HELVETICA, HELVETICA_GRAS};
+use crate::polices::police;
 
 /// Convertit en WinAnsi ; un caractère absent de ce codage devient « ? ».
 pub fn winansi(texte: &str) -> Vec<u8> {
@@ -44,9 +44,22 @@ fn octet(c: char) -> u8 {
     }
 }
 
+/// Caractère correspondant à un code WinAnsi ; `None` pour les codes inutilisés.
+pub fn caractere(code: u8) -> Option<char> {
+    const SPECIAUX: [char; 32] = [
+        '€', '\0', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\0', 'Ž', '\0', '\0',
+        '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\0', 'ž', 'Ÿ',
+    ];
+    match code {
+        0x20..=0x7e | 0xa0..=0xff => Some(char::from(code)),
+        0x80..=0x9f => Some(SPECIAUX[usize::from(code - 0x80)]).filter(|&c| c != '\0'),
+        _ => None,
+    }
+}
+
 /// Largeur en points d'un texte WinAnsi.
 pub fn largeur(octets: &[u8], taille: f32, gras: bool) -> f32 {
-    let table = if gras { &HELVETICA_GRAS } else { &HELVETICA };
+    let table = &police(gras).largeurs;
     octets
         .iter()
         .map(|&o| f32::from(table[o as usize]))
@@ -118,5 +131,15 @@ mod tests {
         );
         let long = couper(&"x".repeat(200), 50.0, 11.0, false);
         assert!(long.len() > 3);
+    }
+
+    #[test]
+    fn caracteres_winansi_aller_retour() {
+        for code in 0x20..=0xffu8 {
+            if let Some(c) = caractere(code) {
+                assert_eq!(winansi(&c.to_string()), [code], "code {code:#x}");
+            }
+        }
+        assert_eq!(caractere(0x81), None);
     }
 }
