@@ -1,2 +1,8 @@
 /target
 *.db
+
+# Clés et paquets : ne jamais publier
+cles-*.txt
+*.qcmp
+*.qcmr
+/node_modules

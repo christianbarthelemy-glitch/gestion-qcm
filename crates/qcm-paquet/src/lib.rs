@@ -15,6 +15,7 @@
 
 mod cles;
 mod crypto;
+mod resultats;
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -34,6 +35,7 @@ use qcm_core::{
 
 pub use cles::{ClesCandidat, Identite};
 pub use crypto::sceller;
+pub use resultats::{corriger, Copie, ReponseCopie, ResultatCorrige};
 
 const MAGIQUE: &[u8; 4] = b"QCMP";
 const FORMAT: u16 = 1;
@@ -57,6 +59,12 @@ pub enum ErreurPaquet {
     QuestionInconnue(usize),
     #[error("aucune question active à exporter")]
     Vide,
+    #[error("ce fichier n'est pas une copie d'examen")]
+    PasUneCopie,
+    #[error("cette copie a été produite pour un autre Concepteur")]
+    CopieEtrangere,
+    #[error("cette copie ne correspond pas à ce paquet")]
+    CorrigeIncorrect,
     #[error("la question n° {id} n'est pas valide : {raison}")]
     QuestionInvalide { id: i64, raison: String },
 }
@@ -200,6 +208,37 @@ pub struct OptionsExport {
     pub reglages: Reglages,
 }
 
+/// Le corrigé d'un paquet, conservé par le Concepteur pour corriger les copies d'examen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Corrige {
+    pub id_paquet: [u8; 16],
+    pub version: u32,
+    /// Pour chaque question du paquet, dans l'ordre : son identifiant dans la base du
+    /// Concepteur et les numéros des bonnes propositions dans le paquet.
+    pub questions: Vec<(i64, Vec<i64>)>,
+}
+
+impl Corrige {
+    pub fn vers_octets(&self) -> Vec<u8> {
+        postcard::to_stdvec(self).expect("sérialisation en mémoire")
+    }
+
+    pub fn depuis_octets(octets: &[u8]) -> Result<Self, ErreurPaquet> {
+        postcard::from_bytes(octets).map_err(|_| ErreurPaquet::Illisible)
+    }
+}
+
+/// Identifiant d'un paquet en hexadécimal.
+pub fn id_hex(id: &[u8; 16]) -> String {
+    id.iter().map(|o| format!("{o:02x}")).collect()
+}
+
+/// Le fichier produit et son corrigé.
+pub struct Export {
+    pub fichier: Vec<u8>,
+    pub corrige: Corrige,
+}
+
 /// Fabrique un paquet chiffré et signé à partir de questions lues dans la base.
 ///
 /// Les propositions de chaque question sont mélangées et renumérotées : leur identifiant
@@ -209,7 +248,7 @@ pub fn exporter(
     domaines: &[Domaine],
     options: &OptionsExport,
     identite: &Identite,
-) -> Result<Vec<u8>, ErreurPaquet> {
+) -> Result<Export, ErreurPaquet> {
     if questions.is_empty() {
         return Err(ErreurPaquet::Vide);
     }
@@ -223,6 +262,11 @@ pub fn exporter(
 
     let utilises: BTreeSet<i64> = questions.iter().map(|q| q.domaine_id).collect();
     let mut chiffrees = Vec::with_capacity(questions.len());
+    let mut corrige = Corrige {
+        id_paquet,
+        version: options.version,
+        questions: Vec::with_capacity(questions.len()),
+    };
     for (index, q) in questions.iter().enumerate() {
         valider(q).map_err(|e| ErreurPaquet::QuestionInvalide {
             id: q.id.unwrap_or_default(),
@@ -249,6 +293,9 @@ pub fn exporter(
             .filter(|(_, &i)| q.reponses[i].correcte)
             .map(|(nouvel_id, _)| nouvel_id as i64)
             .collect();
+        corrige
+            .questions
+            .push((q.id.unwrap_or_default(), bonnes.clone()));
         let enonce = EnonceClair {
             enonce: q.enonce.clone(),
             multiple: q.type_question == TypeQuestion::Multiple,
@@ -315,7 +362,7 @@ pub fn exporter(
     fichier.extend(postcard::to_stdvec(&contenu).expect("sérialisation en mémoire"));
     let signature = identite.signature.sign(&fichier);
     fichier.extend_from_slice(&signature.to_bytes());
-    Ok(fichier)
+    Ok(Export { fichier, corrige })
 }
 
 // ---------------------------------------------------------------- ouverture
@@ -366,6 +413,10 @@ impl PaquetOuvert {
             cle_enonces,
             cle_corrections,
         })
+    }
+
+    pub fn id(&self) -> [u8; 16] {
+        self.contenu.id_paquet
     }
 
     pub fn type_paquet(&self) -> TypePaquet {

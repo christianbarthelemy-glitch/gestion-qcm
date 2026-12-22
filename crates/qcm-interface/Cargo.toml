@@ -1,0 +1,13 @@
+[package]
+name = "qcm-interface"
+version = "0.1.0"
+description = "Objets JSON échangés avec l'interface, communs au Concepteur et au Candidat"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+qcm-core = { path = "../qcm-core" }
+qcm-paquet = { path = "../qcm-paquet" }
+serde = { version = "1", features = ["derive"] }
+base64 = "0.22"

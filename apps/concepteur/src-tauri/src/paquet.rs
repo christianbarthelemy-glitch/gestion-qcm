@@ -3,8 +3,11 @@
 use std::collections::HashSet;
 use std::fs;
 
-use qcm_core::{Base, FiltreQuestions};
-use qcm_paquet::{exporter, ClesCandidat, Identite, OptionsExport, PaquetOuvert, TypePaquet};
+use qcm_core::{Base, FiltreQuestions, NouvelExport};
+use qcm_paquet::{
+    corriger, exporter, id_hex, ClesCandidat, Corrige, Identite, OptionsExport, PaquetOuvert,
+    TypePaquet,
+};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -15,12 +18,6 @@ use crate::{Etat, Reponse};
 const PARAMETRE_IDENTITE: &str = "identite";
 /// Titre affiché par le Candidat, retenu d'un export à l'autre.
 const PARAMETRE_TITRE: &str = "titre_paquet";
-
-impl From<qcm_paquet::ErreurPaquet> for ErreurApi {
-    fn from(e: qcm_paquet::ErreurPaquet) -> Self {
-        ErreurApi::simple(e.to_string())
-    }
-}
 
 fn erreur_fichier(action: &str, e: std::io::Error) -> ErreurApi {
     ErreurApi::simple(format!("Impossible {action} : {e}"))
@@ -194,17 +191,20 @@ pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse
         cree_le: cree_le.clone(),
         reglages: demande.reglages.into(),
     };
-    let octets = exporter(&questions, &domaines, &options, &identite)?;
-    fs::write(&demande.chemin, &octets).map_err(|e| erreur_fichier("d'écrire le paquet", e))?;
-    let empreinte = qcm_paquet::empreinte(&octets);
+    let export = exporter(&questions, &domaines, &options, &identite)?;
+    fs::write(&demande.chemin, &export.fichier)
+        .map_err(|e| erreur_fichier("d'écrire le paquet", e))?;
+    let empreinte = qcm_paquet::empreinte(&export.fichier);
     etat.avec_base(|b| {
-        b.enregistrer_export(
+        b.enregistrer_export(&NouvelExport {
             version,
-            type_paquet.code(),
-            &cree_le,
-            questions.len(),
-            &empreinte,
-        )
+            type_paquet: type_paquet.code(),
+            cree_le: &cree_le,
+            nb_questions: questions.len(),
+            empreinte: &empreinte,
+            id_paquet: &id_hex(&export.corrige.id_paquet),
+            corrige: &export.corrige.vers_octets(),
+        })
     })?;
     Ok(LigneExportDto {
         version,
@@ -275,4 +275,87 @@ pub fn verifier_paquet(etat: State<'_, Etat>, chemin: String) -> Reponse<PaquetV
         empreinte,
         connu,
     })
+}
+
+#[derive(Serialize)]
+pub struct CopieCorrigee {
+    fichier: String,
+    /// Message si la copie n'a pas pu être corrigée ; les autres champs sont alors vides.
+    erreur: Option<String>,
+    nom: String,
+    prenom: String,
+    remise_le: String,
+    domaine: String,
+    niveaux: String,
+    version: u32,
+    justes: usize,
+    total: usize,
+    temps_ecoule: bool,
+}
+
+fn corriger_copie(identite: &Identite, etat: &Etat, octets: &[u8]) -> Reponse<CopieCorrigee> {
+    let copie = identite.ouvrir_copie(octets)?;
+    let corrige = etat
+        .avec_base(|b| b.corrige_export(&id_hex(&copie.id_paquet)))?
+        .ok_or_else(|| {
+            ErreurApi::simple(format!(
+                "Le paquet n° {} de cette copie n'a pas été exporté depuis cette base.",
+                copie.version
+            ))
+        })?;
+    let resultat = corriger(&copie, &Corrige::depuis_octets(&corrige)?)?;
+    Ok(CopieCorrigee {
+        fichier: String::new(),
+        erreur: None,
+        nom: copie.nom,
+        prenom: copie.prenom,
+        remise_le: copie.remise_le,
+        domaine: copie.domaine,
+        niveaux: if copie.niveau_min == copie.niveau_max {
+            copie.niveau_min.to_string()
+        } else {
+            format!("{} à {}", copie.niveau_min, copie.niveau_max)
+        },
+        version: copie.version,
+        justes: resultat.justes,
+        total: resultat.total,
+        temps_ecoule: copie.temps_ecoule,
+    })
+}
+
+/// Déchiffre et corrige des copies d'examen (fichiers `.qcmr` rapportés des postes candidats).
+#[tauri::command]
+pub fn corriger_copies(etat: State<'_, Etat>, chemins: Vec<String>) -> Reponse<Vec<CopieCorrigee>> {
+    let identite = identite(&etat)?;
+    Ok(chemins
+        .into_iter()
+        .map(|chemin| {
+            let nom_fichier = std::path::Path::new(&chemin)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| chemin.clone());
+            let resultat = fs::read(&chemin)
+                .map_err(|e| erreur_fichier("de lire la copie", e))
+                .and_then(|octets| corriger_copie(&identite, &etat, &octets));
+            match resultat {
+                Ok(c) => CopieCorrigee {
+                    fichier: nom_fichier,
+                    ..c
+                },
+                Err(e) => CopieCorrigee {
+                    fichier: nom_fichier,
+                    erreur: Some(e.message),
+                    nom: String::new(),
+                    prenom: String::new(),
+                    remise_le: String::new(),
+                    domaine: String::new(),
+                    niveaux: String::new(),
+                    version: 0,
+                    justes: 0,
+                    total: 0,
+                    temps_ecoule: false,
+                },
+            }
+        })
+        .collect())
 }

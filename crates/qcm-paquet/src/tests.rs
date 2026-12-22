@@ -8,7 +8,7 @@ use super::*;
 
 const PNG: [u8; 9] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0];
 
-fn question(id: i64, domaine_id: i64, niveau: u32, enonce: &str) -> Question {
+pub(crate) fn question(id: i64, domaine_id: i64, niveau: u32, enonce: &str) -> Question {
     let mut q = Question::nouvelle(
         domaine_id,
         niveau,
@@ -25,7 +25,7 @@ fn question(id: i64, domaine_id: i64, niveau: u32, enonce: &str) -> Question {
     q
 }
 
-fn domaines() -> Vec<Domaine> {
+pub(crate) fn domaines() -> Vec<Domaine> {
     vec![
         Domaine {
             id: 1,
@@ -45,7 +45,7 @@ fn domaines() -> Vec<Domaine> {
     ]
 }
 
-fn questions() -> Vec<Question> {
+pub(crate) fn questions() -> Vec<Question> {
     let mut qs: Vec<Question> = (1..=6)
         .map(|i| {
             question(
@@ -66,7 +66,7 @@ fn questions() -> Vec<Question> {
     qs
 }
 
-fn options(type_paquet: TypePaquet) -> OptionsExport {
+pub(crate) fn options(type_paquet: TypePaquet) -> OptionsExport {
     OptionsExport {
         type_paquet,
         version: 3,
@@ -89,7 +89,8 @@ fn aller_retour_entrainement() {
         &options(TypePaquet::Entrainement),
         &identite,
     )
-    .unwrap();
+    .unwrap()
+    .fichier;
     let paquet = PaquetOuvert::ouvrir(&fichier, &identite.cles_candidat()).unwrap();
 
     assert_eq!(paquet.type_paquet(), TypePaquet::Entrainement);
@@ -134,7 +135,8 @@ fn les_propositions_sont_renumerotees() {
         &options(TypePaquet::Entrainement),
         &identite,
     )
-    .unwrap();
+    .unwrap()
+    .fichier;
     let paquet = PaquetOuvert::ouvrir(&fichier, &identite.cles_candidat()).unwrap();
     for rang in 0..paquet.nombre_questions() {
         let ids: Vec<i64> = paquet
@@ -157,7 +159,8 @@ fn un_examen_ne_contient_aucune_correction() {
         &options(TypePaquet::Examen),
         &identite,
     )
-    .unwrap();
+    .unwrap()
+    .fichier;
     let paquet = PaquetOuvert::ouvrir(&fichier, &identite.cles_candidat()).unwrap();
     for rang in 0..paquet.nombre_questions() {
         assert_eq!(paquet.correction(rang).unwrap(), None);
@@ -176,7 +179,8 @@ fn le_fichier_ne_contient_aucun_texte_en_clair() {
         &options(TypePaquet::Entrainement),
         &identite,
     )
-    .unwrap();
+    .unwrap()
+    .fichier;
     let contient = |motif: &[u8]| fichier.windows(motif.len()).any(|w| w == motif);
     assert!(!contient(b"Question r"));
     assert!(!contient(b"bonne 1"));
@@ -193,7 +197,8 @@ fn une_autre_organisation_ne_peut_pas_ouvrir_le_paquet() {
         &options(TypePaquet::Entrainement),
         &identite,
     )
-    .unwrap();
+    .unwrap()
+    .fichier;
     assert_eq!(
         PaquetOuvert::ouvrir(&fichier, &Identite::generer().cles_candidat()).err(),
         Some(ErreurPaquet::SignatureInvalide)
@@ -209,7 +214,8 @@ fn un_paquet_modifie_est_refuse() {
         &options(TypePaquet::Entrainement),
         &identite,
     )
-    .unwrap();
+    .unwrap()
+    .fichier;
     for position in [5, fichier.len() / 2, fichier.len() - 70, fichier.len() - 1] {
         let mut altere = fichier.clone();
         altere[position] ^= 0x01;
@@ -250,7 +256,8 @@ fn un_paquet_signe_par_un_autre_concepteur_est_refuse_meme_avec_la_bonne_cle_de_
         &options(TypePaquet::Entrainement),
         &faussaire,
     )
-    .unwrap();
+    .unwrap()
+    .fichier;
     assert_eq!(
         PaquetOuvert::ouvrir(&faux, &vrai.cles_candidat()).err(),
         Some(ErreurPaquet::SignatureInvalide)
@@ -279,7 +286,8 @@ fn tirage_dans_le_paquet() {
         &options(TypePaquet::Entrainement),
         &identite,
     )
-    .unwrap();
+    .unwrap()
+    .fichier;
     let paquet = PaquetOuvert::ouvrir(&fichier, &identite.cles_candidat()).unwrap();
     let mut rng = StdRng::seed_from_u64(1);
     let critere = CritereSerie {
@@ -324,4 +332,32 @@ fn empreinte_sha256() {
         empreinte(b"abc"),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     );
+}
+
+#[test]
+fn le_corrige_correspond_au_paquet() {
+    let identite = Identite::generer();
+    let export = exporter(
+        &questions(),
+        &domaines(),
+        &options(TypePaquet::Examen),
+        &identite,
+    )
+    .unwrap();
+    let paquet = PaquetOuvert::ouvrir(&export.fichier, &identite.cles_candidat()).unwrap();
+    let corrige = Corrige::depuis_octets(&export.corrige.vers_octets()).unwrap();
+    assert_eq!(corrige.id_paquet, paquet.id());
+    assert_eq!(corrige.version, 3);
+    assert_eq!(corrige.questions.len(), 7);
+    let (id, bonnes) = &corrige.questions[0];
+    assert_eq!(*id, 1);
+    let q = paquet.question(0).unwrap();
+    let mut textes: Vec<_> = q
+        .propositions
+        .iter()
+        .filter(|p| bonnes.contains(&p.id))
+        .map(|p| p.texte.as_str())
+        .collect();
+    textes.sort();
+    assert_eq!(textes, ["bonne 1", "bonne 2"]);
 }

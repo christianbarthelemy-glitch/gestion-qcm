@@ -308,6 +308,7 @@ pub fn run() {
             paquet::exporter_paquet,
             paquet::exports,
             paquet::verifier_paquet,
+            paquet::corriger_copies,
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer le Concepteur");

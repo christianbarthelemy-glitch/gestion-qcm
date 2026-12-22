@@ -1,7 +1,7 @@
 <script lang="ts">
   // Liste des domaines : sélection, ajout, renommage et suppression (si vide).
   import { api, enErreur, type Domaine } from "./api";
-  import Confirmation from "./Confirmation.svelte";
+  import Confirmation from "@qcm/commun/Confirmation.svelte";
 
   let {
     domaines,

@@ -3,8 +3,8 @@
   import { onDestroy } from "svelte";
   import { passation, type BilanSerie, type Domaine, type Serie } from "../api";
   import Preparation from "./Preparation.svelte";
-  import Resultat from "./Resultat.svelte";
-  import SerieEnCours from "./Serie.svelte";
+  import Resultat from "@qcm/commun/Resultat.svelte";
+  import SerieEnCours from "@qcm/commun/Serie.svelte";
 
   let { domaines }: { domaines: Domaine[] } = $props();
 

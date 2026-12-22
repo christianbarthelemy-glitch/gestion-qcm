@@ -1,8 +1,8 @@
 <script lang="ts">
   // Une série en cours : une question à la fois, chronomètre, correction selon le mode.
   import { onDestroy, onMount, tick, untrack } from "svelte";
-  import { enErreur, passation, urlImage, type BilanSerie, type Correction, type Serie } from "../api";
-  import Confirmation from "../Confirmation.svelte";
+  import { deroulement, enErreur, urlImage, type BilanSerie, type Correction, type Serie } from "./api";
+  import Confirmation from "./Confirmation.svelte";
 
   let {
     serie,
@@ -60,8 +60,8 @@
     if (!immediate) {
       // En mode « à la fin », chaque changement est transmis aussitôt au cœur.
       try {
-        if (choix[index].length) await passation.repondre(index, choix[index]);
-        else await passation.effacer(index);
+        if (choix[index].length) await deroulement.repondre(index, choix[index]);
+        else await deroulement.effacer(index);
       } catch (e) {
         erreur = enErreur(e).message;
       }
@@ -71,7 +71,7 @@
   async function valider() {
     erreur = "";
     try {
-      corrections[index] = await passation.repondre(index, choix[index]);
+      corrections[index] = await deroulement.repondre(index, choix[index]);
       await tick();
       boiteRetour?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } catch (e) {
@@ -85,7 +85,7 @@
     clearInterval(minuteur);
     confirmerRemise = false;
     try {
-      const bilan = await passation.terminer();
+      const bilan = await deroulement.terminer();
       onTerminee(finDuTemps ? { ...bilan, temps_ecoule: true } : bilan);
     } catch (e) {
       erreur = enErreur(e).message;

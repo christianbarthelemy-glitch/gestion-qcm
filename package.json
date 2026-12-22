@@ -1,0 +1,5 @@
+{
+  "name": "gestion-qcm",
+  "private": true,
+  "workspaces": ["apps/commun", "apps/concepteur", "apps/candidat"]
+}

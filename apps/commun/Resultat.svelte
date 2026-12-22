@@ -1,6 +1,6 @@
 <script lang="ts">
   // Résultat d'une série : score, puis juste ou faux par question (et corrigé si autorisé).
-  import { urlImage, type BilanSerie, type Serie } from "../api";
+  import { urlImage, type BilanSerie, type Serie } from "./api";
 
   let {
     serie,

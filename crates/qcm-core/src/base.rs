@@ -12,7 +12,7 @@ use crate::validation::valider;
 use crate::{Erreur, Resultat};
 
 /// Version du schéma écrite dans `PRAGMA user_version`.
-const VERSION_SCHEMA: i64 = 1;
+const VERSION_SCHEMA: i64 = 2;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE domaine (
@@ -74,6 +74,13 @@ CREATE TABLE parametre (
 );
 "#;
 
+/// Version 2 : le corrigé de chaque paquet, pour corriger les copies d'examen.
+const SCHEMA_V2: &str = r#"
+ALTER TABLE export ADD COLUMN id_paquet TEXT;
+ALTER TABLE export ADD COLUMN corrige BLOB;
+CREATE UNIQUE INDEX export_id_paquet ON export (id_paquet);
+"#;
+
 /// Critères de recherche des questions dans le Concepteur.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FiltreQuestions {
@@ -101,6 +108,18 @@ pub struct LigneExport {
     pub cree_le: String,
     pub nb_questions: usize,
     pub empreinte: String,
+}
+
+/// Un paquet qui vient d'être produit.
+#[derive(Debug, Clone)]
+pub struct NouvelExport<'a> {
+    pub version: u32,
+    pub type_paquet: &'a str,
+    pub cree_le: &'a str,
+    pub nb_questions: usize,
+    pub empreinte: &'a str,
+    pub id_paquet: &'a str,
+    pub corrige: &'a [u8],
 }
 
 /// Une ligne de la liste des questions du Concepteur.
@@ -145,6 +164,11 @@ impl Base {
         if version < 1 {
             conn.execute_batch(&format!(
                 "BEGIN; {SCHEMA_V1} PRAGMA user_version = 1; COMMIT;"
+            ))?;
+        }
+        if version < 2 {
+            conn.execute_batch(&format!(
+                "BEGIN; {SCHEMA_V2} PRAGMA user_version = 2; COMMIT;"
             ))?;
         }
         Ok(Base { conn })
@@ -588,27 +612,36 @@ impl Base {
         Ok(derniere.map_or(1, |v| v as u32 + 1))
     }
 
-    /// Retient un paquet produit. `type_paquet` vaut « entrainement » ou « examen ».
-    pub fn enregistrer_export(
-        &self,
-        version: u32,
-        type_paquet: &str,
-        cree_le: &str,
-        nb_questions: usize,
-        empreinte: &str,
-    ) -> Resultat<i64> {
+    /// Retient un paquet produit et son corrigé. `type_paquet` vaut « entrainement » ou « examen ».
+    pub fn enregistrer_export(&self, export: &NouvelExport<'_>) -> Resultat<i64> {
         self.conn.execute(
-            "INSERT INTO export (version, type_paquet, cree_le, nb_questions, empreinte)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO export
+               (version, type_paquet, cree_le, nb_questions, empreinte, id_paquet, corrige)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
-                version,
-                type_paquet,
-                cree_le,
-                nb_questions as i64,
-                empreinte
+                export.version,
+                export.type_paquet,
+                export.cree_le,
+                export.nb_questions as i64,
+                export.empreinte,
+                export.id_paquet,
+                export.corrige
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Le corrigé d'un paquet exporté depuis cette base.
+    pub fn corrige_export(&self, id_paquet: &str) -> Resultat<Option<Vec<u8>>> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT corrige FROM export WHERE id_paquet = ?1",
+                [id_paquet],
+                |r| r.get::<_, Option<Vec<u8>>>(0),
+            )
+            .optional()?
+            .flatten())
     }
 
     /// Les paquets produits, du plus récent au plus ancien.

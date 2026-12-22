@@ -1,0 +1,7 @@
+{
+  "name": "@qcm/commun",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Écrans et types partagés par le Concepteur et le Candidat"
+}

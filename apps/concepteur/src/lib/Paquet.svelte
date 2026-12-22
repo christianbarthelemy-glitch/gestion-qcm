@@ -2,11 +2,12 @@
   // Paquet pour le logiciel Candidat : clés de l'organisation, export chiffré, vérification.
   import { onMount, untrack } from "svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
-  import Confirmation from "./Confirmation.svelte";
+  import Confirmation from "@qcm/commun/Confirmation.svelte";
   import {
     api,
     enErreur,
     paquets,
+    type CopieCorrigee,
     type Domaine,
     type InfoCles,
     type LigneBilan,
@@ -130,6 +131,18 @@
     verifie = await paquets.verifier(chemin);
   });
 
+  let copies = $state<CopieCorrigee[]>([]);
+
+  const corrigerCopies = () => action(async () => {
+    const choix = await open({
+      title: "Copies d'examen à corriger",
+      filters: [{ name: "Copie d'examen", extensions: ["qcmr"] }],
+      multiple: true,
+    });
+    if (!choix || choix.length === 0) return;
+    copies = await paquets.corrigerCopies(choix);
+  });
+
   const libelleType = (t: string) => (t === "examen" ? "Examen" : "Entraînement");
   const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? "s" : ""}`;
 </script>
@@ -226,6 +239,40 @@
           {verifie.reglages.mode === "immediate" ? "immédiate" : "à la fin"}{verifie.reglages.afficher_corrige ? ", avec corrigé" : ", sans corrigé"}{verifie.reglages.duree_minutes ? `, ${verifie.reglages.duree_minutes} min par série` : ", sans chronomètre"}
         </dd>
       </dl>
+    </section>
+  {/if}
+
+  {#if cles?.empreinte}
+    <section class="carte">
+      <h2>Copies d'examen</h2>
+      <p class="discret">
+        À la fin d'un examen, le logiciel Candidat enregistre une copie chiffrée (fichier .qcmr) que seul ce
+        Concepteur peut lire. Rapportez ces fichiers (clé USB…) puis corrigez-les ici.
+      </p>
+      <div class="boutons"><button onclick={corrigerCopies}>Corriger des copies…</button></div>
+      {#if copies.length > 0}
+        <table class="copies">
+          <thead><tr><th>Candidat</th><th>Remise</th><th>Série</th><th>Score</th></tr></thead>
+          <tbody>
+            {#each copies as c, i (i)}
+              {#if c.erreur}
+                <tr><td colspan="4"><span class="erreur-texte">{c.fichier}</span> : {c.erreur}</td></tr>
+              {:else}
+                <tr>
+                  <td><strong>{c.nom.toUpperCase()}</strong> {c.prenom}</td>
+                  <td>{c.remise_le}</td>
+                  <td>{c.domaine}, niveaux {c.niveaux} <span class="discret">(paquet n° {c.version})</span></td>
+                  <td>
+                    <strong>{c.justes} / {c.total}</strong>
+                    <span class="discret">({c.total ? Math.round((100 * c.justes) / c.total) : 0} %)</span>
+                    {#if c.temps_ecoule}<span class="discret"> – temps écoulé</span>{/if}
+                  </td>
+                </tr>
+              {/if}
+            {/each}
+          </tbody>
+        </table>
+      {/if}
     </section>
   {/if}
 

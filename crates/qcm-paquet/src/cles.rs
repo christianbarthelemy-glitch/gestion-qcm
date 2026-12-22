@@ -125,6 +125,27 @@ impl ClesCandidat {
         })
     }
 
+    /// Les 64 octets bruts (vérification puis distribution), pour les intégrer au logiciel
+    /// Candidat lors de sa fabrication.
+    pub fn vers_octets(&self) -> Zeroizing<[u8; 64]> {
+        let mut octets = Zeroizing::new([0u8; 64]);
+        octets[..32].copy_from_slice(&self.verification);
+        octets[32..].copy_from_slice(self.distribution.as_ref());
+        octets
+    }
+
+    pub fn depuis_octets(octets: &[u8; 64]) -> Result<Self, ErreurPaquet> {
+        let mut verification = [0u8; 32];
+        let mut distribution = Zeroizing::new([0u8; 32]);
+        verification.copy_from_slice(&octets[..32]);
+        distribution.copy_from_slice(&octets[32..]);
+        VerifyingKey::from_bytes(&verification).map_err(|_| ErreurPaquet::CleInvalide)?;
+        Ok(ClesCandidat {
+            verification,
+            distribution,
+        })
+    }
+
     pub(crate) fn cle_verification(&self) -> Result<VerifyingKey, ErreurPaquet> {
         VerifyingKey::from_bytes(&self.verification).map_err(|_| ErreurPaquet::CleInvalide)
     }
@@ -178,6 +199,15 @@ mod tests {
         let cles = Identite::generer().cles_candidat();
         assert_eq!(
             ClesCandidat::depuis_texte(&cles.vers_texte()).unwrap(),
+            cles
+        );
+    }
+
+    #[test]
+    fn octets_bruts() {
+        let cles = Identite::generer().cles_candidat();
+        assert_eq!(
+            ClesCandidat::depuis_octets(&cles.vers_octets()).unwrap(),
             cles
         );
     }

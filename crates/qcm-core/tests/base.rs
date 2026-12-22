@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use qcm_core::{
-    Base, CritereSerie, Erreur, ErreurTirage, FiltreQuestions, FormatImage, Image, Question,
-    Reponse, TypeQuestion,
+    Base, CritereSerie, Erreur, ErreurTirage, FiltreQuestions, FormatImage, Image, NouvelExport,
+    Question, Reponse, TypeQuestion,
 };
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -328,17 +328,61 @@ fn historique_des_exports() {
     assert!(base.exports().unwrap().is_empty());
     let maintenant = base.horodatage().unwrap();
     assert_eq!(maintenant.len(), 16, "{maintenant}");
-    base.enregistrer_export(1, "entrainement", &maintenant, 12, "aa")
+    let export = |version, type_paquet, id_paquet| NouvelExport {
+        version,
+        type_paquet,
+        cree_le: &maintenant,
+        nb_questions: 12,
+        empreinte: "aa",
+        id_paquet,
+        corrige: b"corrige",
+    };
+    base.enregistrer_export(&export(1, "entrainement", "p1"))
         .unwrap();
-    base.enregistrer_export(2, "examen", &maintenant, 20, "bb")
-        .unwrap();
+    base.enregistrer_export(&export(2, "examen", "p2")).unwrap();
     assert_eq!(base.prochaine_version().unwrap(), 3);
     let exports = base.exports().unwrap();
     assert_eq!(exports.len(), 2);
     assert_eq!(exports[0].version, 2);
     assert_eq!(exports[0].type_paquet, "examen");
     assert_eq!(exports[1].nb_questions, 12);
-    assert!(base
-        .enregistrer_export(3, "autre", &maintenant, 1, "cc")
-        .is_err());
+    assert_eq!(
+        base.corrige_export("p2").unwrap().as_deref(),
+        Some(&b"corrige"[..])
+    );
+    assert_eq!(base.corrige_export("inconnu").unwrap(), None);
+    assert!(base.enregistrer_export(&export(3, "autre", "p3")).is_err());
+    assert!(
+        base.enregistrer_export(&export(3, "examen", "p2")).is_err(),
+        "identifiant unique"
+    );
+}
+
+#[test]
+fn une_base_en_version_1_est_mise_a_jour() {
+    let dossier = std::env::temp_dir().join(format!("qcm-migration-{}", std::process::id()));
+    std::fs::create_dir_all(&dossier).unwrap();
+    let chemin = dossier.join("v1.db");
+    let _ = std::fs::remove_file(&chemin);
+    {
+        let conn = rusqlite::Connection::open(&chemin).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE export (id INTEGER PRIMARY KEY, version INTEGER NOT NULL,
+               type_paquet TEXT NOT NULL, cree_le TEXT NOT NULL, nb_questions INTEGER NOT NULL,
+               empreinte TEXT NOT NULL);
+             INSERT INTO export (version, type_paquet, cree_le, nb_questions, empreinte)
+               VALUES (1, 'entrainement', '2026-12-22 08:00', 5, 'aa');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+    let base = Base::ouvrir(&chemin).unwrap();
+    assert_eq!(
+        base.exports().unwrap().len(),
+        1,
+        "l'historique est conservé"
+    );
+    assert_eq!(base.prochaine_version().unwrap(), 2);
+    drop(base);
+    std::fs::remove_dir_all(dossier).unwrap();
 }

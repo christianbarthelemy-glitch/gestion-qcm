@@ -1,7 +1,7 @@
 <script lang="ts">
   // Liste des questions avec filtres, activation et suppression.
   import { api, enErreur, type Domaine, type Resume } from "./api";
-  import Confirmation from "./Confirmation.svelte";
+  import Confirmation from "@qcm/commun/Confirmation.svelte";
 
   let {
     resumes,
