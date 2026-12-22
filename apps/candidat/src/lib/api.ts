@@ -18,12 +18,9 @@ export interface InfoPaquet {
   nb_questions: number;
   reglages: Reglages;
   domaines: DomaineInfo[];
-  importe: boolean;
 }
 
 export interface Info {
-  empreinte: string;
-  demonstration: boolean;
   paquet: InfoPaquet | null;
 }
 
@@ -46,7 +43,8 @@ export interface Critere {
 export const candidat = {
   ...deroulement,
   info: () => invoke<Info>("info"),
-  importer: (chemin: string) => invoke<Info>("importer_paquet", { chemin }),
+  installer: (chemin: string, motDePasse: string) =>
+    invoke<Info>("installer_paquet", { chemin, motDePasse }),
   disponibles: (domaineId: number, niveauMin: number, niveauMax: number) =>
     invoke<number>("disponibles", { domaineId, niveauMin, niveauMax }),
   demarrer: (critere: Critere, identite: { nom: string; prenom: string } | null) =>

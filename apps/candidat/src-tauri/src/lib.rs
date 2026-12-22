@@ -11,30 +11,21 @@ use std::time::Instant;
 
 use qcm_core::{CritereSerie, Passation, Question, Reponse as ReponseQcm};
 use qcm_interface::{BilanSerieDto, CorrectionDto, CritereDto, ErreurApi, ReglagesDto, SerieDto};
-use qcm_paquet::{ClesCandidat, Copie, PaquetOuvert, ReponseCopie, TypePaquet};
+use qcm_paquet::{CleSecrete, Copie, PaquetOuvert, ReponseCopie, TypePaquet};
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
-mod embarque {
-    include!(concat!(env!("OUT_DIR"), "/embarque.rs"));
-}
-
 type Reponse<T> = Result<T, ErreurApi>;
 
-/// Les clés intégrées lors de la fabrication.
-fn cles() -> ClesCandidat {
-    let mut octets = Zeroizing::new([0u8; 64]);
-    for (i, o) in octets.iter_mut().enumerate() {
-        *o = embarque::CLES[i] ^ embarque::MASQUE[i];
-    }
-    ClesCandidat::depuis_octets(&octets).expect("clés intégrées valides")
-}
+/// La clé du paquet n'est pas écrite telle quelle sur le disque. Ce masque ne la protège pas
+/// d'un expert qui lirait ce code source : il évite seulement qu'elle soit lisible d'un coup
+/// d'œil.
+const MASQUE: [u8; 32] = *b"qcm-candidat:cle-du-paquet:v1:!!";
 
-struct Actif {
-    paquet: PaquetOuvert,
-    importe: bool,
+fn masquer(cle: &[u8; 32]) -> Zeroizing<Vec<u8>> {
+    Zeroizing::new(cle.iter().zip(MASQUE).map(|(a, b)| a ^ b).collect())
 }
 
 struct SerieEnCours {
@@ -50,7 +41,7 @@ struct SerieEnCours {
 
 #[derive(Default)]
 struct Etat {
-    paquet: Mutex<Option<Actif>>,
+    paquet: Mutex<Option<PaquetOuvert>>,
     serie: Mutex<Option<SerieEnCours>>,
 }
 
@@ -70,35 +61,32 @@ fn dossier_donnees(app: &AppHandle) -> Reponse<PathBuf> {
     Ok(dossier)
 }
 
-fn fichier_paquet_importe(app: &AppHandle) -> Reponse<PathBuf> {
-    Ok(dossier_donnees(app)?.join("paquet.qcmp"))
+/// Dossier du paquet installé. Sous Windows, il est commun à tous les comptes du poste
+/// (`C:\ProgramData\QCM Candidat`) : le formateur l'installe une fois, sous son compte ou
+/// sous celui des candidats.
+fn dossier_paquet(app: &AppHandle) -> Reponse<PathBuf> {
+    let commun = std::env::var_os("PROGRAMDATA")
+        .filter(|_| cfg!(windows))
+        .map(|d| PathBuf::from(d).join("QCM Candidat"));
+    match commun {
+        Some(dossier) => {
+            fs::create_dir_all(&dossier).map_err(|e| {
+                ErreurApi::simple(format!("Impossible de créer {} : {e}", dossier.display()))
+            })?;
+            Ok(dossier)
+        }
+        None => dossier_donnees(app),
+    }
 }
 
-/// Au démarrage : le plus récent du paquet intégré et du dernier paquet importé.
-fn charger_paquet(app: &AppHandle) -> Option<Actif> {
-    let cles = cles();
-    let integre = embarque::PAQUET
-        .and_then(|o| PaquetOuvert::ouvrir(o, &cles).ok())
-        .map(|paquet| Actif {
-            paquet,
-            importe: false,
-        });
-    let importe = fichier_paquet_importe(app)
-        .ok()
-        .and_then(|f| fs::read(f).ok())
-        .and_then(|o| PaquetOuvert::ouvrir(&o, &cles).ok())
-        .map(|paquet| Actif {
-            paquet,
-            importe: true,
-        });
-    match (integre, importe) {
-        (Some(a), Some(b)) => Some(if b.paquet.version() >= a.paquet.version() {
-            b
-        } else {
-            a
-        }),
-        (a, b) => a.or(b),
-    }
+/// Au démarrage : le paquet installé, rouvert avec la clé retenue à l'installation.
+fn charger_paquet(app: &AppHandle) -> Option<PaquetOuvert> {
+    let dossier = dossier_paquet(app).ok()?;
+    let fichier = fs::read(dossier.join("paquet.qcmp")).ok()?;
+    let masquee = Zeroizing::new(fs::read(dossier.join("paquet.cle")).ok()?);
+    let octets: [u8; 32] = masquee.as_slice().try_into().ok()?;
+    let cle = CleSecrete::depuis_octets(&masquer(&octets))?;
+    PaquetOuvert::ouvrir_avec_cle(&fichier, &cle).ok()
 }
 
 // ------------------------------------------------------------- informations
@@ -119,19 +107,14 @@ struct InfoPaquet {
     nb_questions: usize,
     reglages: ReglagesDto,
     domaines: Vec<DomaineInfo>,
-    importe: bool,
 }
 
 #[derive(Serialize)]
 struct Info {
-    /// Empreinte de l'organisation, la même que dans le Concepteur.
-    empreinte: String,
-    demonstration: bool,
     paquet: Option<InfoPaquet>,
 }
 
-fn info_paquet(actif: &Actif) -> InfoPaquet {
-    let p = &actif.paquet;
+fn info_paquet(p: &PaquetOuvert) -> InfoPaquet {
     InfoPaquet {
         titre: p.titre().to_owned(),
         version: p.version(),
@@ -148,42 +131,38 @@ fn info_paquet(actif: &Actif) -> InfoPaquet {
                 niveaux: p.niveaux(d.id),
             })
             .collect(),
-        importe: actif.importe,
     }
 }
 
 #[tauri::command]
 fn info(etat: State<'_, Etat>) -> Reponse<Info> {
     Ok(Info {
-        empreinte: cles().empreinte(),
-        demonstration: embarque::DEMONSTRATION,
         paquet: verrou(&etat.paquet)?.as_ref().map(info_paquet),
     })
 }
 
-/// Remplace le paquet par un paquet plus récent de la même organisation.
+/// Installe un paquet avec son mot de passe, saisi par le formateur. Seule la clé qui en
+/// découle est conservée sur le poste, pas le mot de passe.
 #[tauri::command]
-fn importer_paquet(app: AppHandle, etat: State<'_, Etat>, chemin: String) -> Reponse<Info> {
+fn installer_paquet(
+    app: AppHandle,
+    etat: State<'_, Etat>,
+    chemin: String,
+    mot_de_passe: Zeroizing<String>,
+) -> Reponse<Info> {
     let octets = fs::read(&chemin)
         .map_err(|e| ErreurApi::simple(format!("Impossible de lire le fichier : {e}")))?;
-    let paquet = PaquetOuvert::ouvrir(&octets, &cles())?;
+    let paquet = PaquetOuvert::ouvrir(&octets, &mot_de_passe)?;
     {
         let mut actuel = verrou(&etat.paquet)?;
-        if let Some(a) = actuel.as_ref() {
-            if paquet.version() < a.paquet.version() {
-                return Err(ErreurApi::simple(format!(
-                    "Ce paquet (n° {}) est plus ancien que celui déjà installé (n° {}).",
-                    paquet.version(),
-                    a.paquet.version()
-                )));
-            }
-        }
-        fs::write(fichier_paquet_importe(&app)?, &octets)
-            .map_err(|e| ErreurApi::simple(format!("Impossible d'installer le paquet : {e}")))?;
-        *actuel = Some(Actif {
-            paquet,
-            importe: true,
-        });
+        let dossier = dossier_paquet(&app)?;
+        let ecrire = |nom: &str, contenu: &[u8]| {
+            fs::write(dossier.join(nom), contenu)
+                .map_err(|e| ErreurApi::simple(format!("Impossible d'installer le paquet : {e}")))
+        };
+        ecrire("paquet.qcmp", &octets)?;
+        ecrire("paquet.cle", &masquer(paquet.cle().octets()))?;
+        *actuel = Some(paquet);
     }
     *verrou(&etat.serie)? = None;
     info(etat)
@@ -199,9 +178,7 @@ fn disponibles(
     niveau_max: u32,
 ) -> Reponse<usize> {
     Ok(verrou(&etat.paquet)?.as_ref().map_or(0, |a| {
-        a.paquet
-            .disponibles(domaine_id, niveau_min, niveau_max)
-            .len()
+        a.disponibles(domaine_id, niveau_min, niveau_max).len()
     }))
 }
 
@@ -252,10 +229,9 @@ fn demarrer_test(
 ) -> Reponse<SerieDto> {
     let critere = CritereSerie::from(critere);
     let actif = verrou(&etat.paquet)?;
-    let paquet = &actif
+    let paquet = actif
         .as_ref()
-        .ok_or_else(|| ErreurApi::simple("Aucun paquet de questions n'est installé."))?
-        .paquet;
+        .ok_or_else(|| ErreurApi::simple("Aucun paquet de questions n'est installé."))?;
     let examen = paquet.type_paquet() == TypePaquet::Examen;
     let candidat = match candidat {
         Some(c) if !c.nom.trim().is_empty() && !c.prenom.trim().is_empty() => {
@@ -389,10 +365,9 @@ fn terminer_test(app: AppHandle, etat: State<'_, Etat>) -> Reponse<Fin> {
             format!("{} à {}", s.niveau_min, s.niveau_max)
         };
         let paquet = verrou(&etat.paquet)?;
-        let paquet = &paquet
+        let paquet = paquet
             .as_ref()
-            .ok_or_else(|| ErreurApi::simple("Aucun paquet de questions n'est installé."))?
-            .paquet;
+            .ok_or_else(|| ErreurApi::simple("Aucun paquet de questions n'est installé."))?;
         let mut ligne = LigneHistorique {
             date: maintenant.format("%Y-%m-%d %H:%M").to_string(),
             paquet: paquet.titre().to_owned(),
@@ -490,7 +465,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             info,
-            importer_paquet,
+            installer_paquet,
             disponibles,
             demarrer_test,
             repondre,
@@ -508,8 +483,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn les_cles_integrees_sont_valides() {
-        assert_eq!(cles().empreinte().len(), 19);
+    fn le_masque_est_reversible() {
+        let cle = [42u8; 32];
+        let masquee = masquer(&cle);
+        assert_ne!(masquee.as_slice(), cle);
+        let octets: [u8; 32] = masquee.as_slice().try_into().unwrap();
+        assert_eq!(masquer(&octets).as_slice(), cle);
     }
 
     #[test]

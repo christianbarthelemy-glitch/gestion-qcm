@@ -33,7 +33,10 @@
     recommencer();
   }
 
-  async function importer() {
+  // Installation d'un paquet par le formateur : fichier puis mot de passe.
+  let installation = $state<{ chemin: string; motDePasse: string; enCours: boolean } | null>(null);
+
+  async function choisirPaquet() {
     erreur = "";
     message = "";
     const chemin = await open({
@@ -42,14 +45,29 @@
       multiple: false,
     });
     if (typeof chemin !== "string") return;
+    installation = { chemin, motDePasse: "", enCours: false };
+  }
+
+  async function installer(e: SubmitEvent) {
+    e.preventDefault();
+    if (!installation) return;
+    erreur = "";
+    installation.enCours = true;
     try {
-      info = await candidat.importer(chemin);
+      info = await candidat.installer(installation.chemin, installation.motDePasse);
+      installation = null;
       recommencer();
       message = `Paquet n° ${info.paquet?.version} installé.`;
     } catch (e) {
       erreur = enErreur(e).message;
+      if (installation) {
+        installation.enCours = false;
+        installation.motDePasse = "";
+      }
     }
   }
+
+  const nomFichier = (chemin: string) => chemin.split(/[\\/]/).pop() ?? chemin;
 
   const enSerie = $derived(serie !== null && bilan === null);
 </script>
@@ -68,7 +86,7 @@
     {#if info?.paquet}<span class="titre">{info.paquet.titre}</span>{/if}
   </header>
 
-  {#if erreur}<p class="erreur bandeau">{erreur}</p>{/if}
+  {#if erreur && !installation}<p class="erreur bandeau">{erreur}</p>{/if}
   {#if message}<p class="succes bandeau">{message}</p>{/if}
 
   <main>
@@ -77,8 +95,8 @@
     {:else if !info.paquet}
       <section class="carte accueil">
         <h2>Aucun paquet de questions installé</h2>
-        <p>Demandez à votre formateur le fichier de questions (.qcmp) puis installez-le.</p>
-        <button class="principal" onclick={importer}>Installer un paquet…</button>
+        <p>Votre formateur installe le fichier de questions (.qcmp) avec son mot de passe.</p>
+        <button class="principal" onclick={choisirPaquet}>Installer un paquet…</button>
       </section>
     {:else if onglet === "resultats"}
       <Historique />
@@ -104,11 +122,32 @@
       {#if info.paquet}
         <span>Paquet n° {info.paquet.version} du {info.paquet.cree_le} – {info.paquet.nb_questions} questions</span>
       {/if}
-      <span>Organisation : <span class="empreinte">{info.empreinte}</span>{#if info.demonstration} (version de démonstration){/if}</span>
-      {#if info.paquet}<button onclick={importer}>Installer un paquet plus récent…</button>{/if}
+      {#if info.paquet}<button onclick={choisirPaquet}>Installer un autre paquet…</button>{/if}
     </footer>
   {/if}
 </div>
+
+{#if installation}
+  <div class="voile">
+    <form class="carte dialogue" onsubmit={installer}>
+      <h2>Installer le paquet</h2>
+      <p class="chemin">{nomFichier(installation.chemin)}</p>
+      <label>
+        Mot de passe du paquet
+        <!-- svelte-ignore a11y_autofocus -->
+        <input type="password" bind:value={installation.motDePasse} autocomplete="off" autofocus />
+      </label>
+      {#if erreur}<p class="erreur">{erreur}</p>{/if}
+      <p class="discret">Réservé au formateur. Le mot de passe n'est pas conservé sur ce poste.</p>
+      <div class="boutons">
+        <button type="button" onclick={() => { installation = null; erreur = ""; }}>Annuler</button>
+        <button type="submit" class="principal" disabled={installation.motDePasse === "" || installation.enCours}>
+          {installation.enCours ? "Ouverture…" : "Installer"}
+        </button>
+      </div>
+    </form>
+  </div>
+{/if}
 
 <style>
   .application {
@@ -188,7 +227,30 @@
   footer button {
     margin-left: auto;
   }
-  .empreinte {
-    font-family: ui-monospace, Consolas, monospace;
+  .voile {
+    position: fixed;
+    inset: 0;
+    background: rgb(0 0 0 / 35%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dialogue {
+    width: 420px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .dialogue label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--texte);
+  }
+  .boutons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
   }
 </style>

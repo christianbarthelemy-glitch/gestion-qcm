@@ -1,19 +1,18 @@
-//! Paquet `.qcmp` : les questions transmises du Concepteur au logiciel Candidat.
+//! Paquet `.qcmp` : les questions transmises du Concepteur au logiciel Candidat, protégées
+//! par un mot de passe.
 //!
 //! Structure du fichier :
 //!
 //! ```text
-//! "QCMP" | contenu (postcard) | signature Ed25519 (64 octets) de "QCMP" + contenu
+//! "QCMP" | enveloppe (postcard) : format, sel, coût, témoin, contenu, sceau
 //! ```
 //!
-//! Le contenu garde en clair ce qu'il faut pour tirer une série (domaines, niveau de chaque
-//! question, réglages). Chaque énoncé et chaque correction est chiffré séparément en
-//! AES-256-GCM, avec des clés dérivées d'une clé de paquet tirée au hasard. Cette clé de
-//! paquet est elle-même chiffrée avec la clé de distribution de l'organisation, que seul le
-//! logiciel Candidat de cette organisation détient. Un paquet « examen » ne contient aucune
-//! correction.
+//! Le mot de passe donne une clé maîtresse (Argon2id, avec le sel du paquet). Le témoin
+//! permet de dire « mot de passe incorrect » ; le sceau (HMAC-SHA256) refuse tout fichier
+//! modifié. Le contenu garde en clair ce qu'il faut pour tirer une série (domaines, niveau de
+//! chaque question, réglages). Chaque énoncé et chaque correction est chiffré séparément en
+//! AES-256-GCM. Un paquet « examen » ne contient aucune correction.
 
-mod cles;
 mod crypto;
 mod resultats;
 
@@ -27,19 +26,40 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-use ed25519_dalek::{Signature, Signer};
 use qcm_core::{
     tirage, valider, CritereSerie, Domaine, ErreurTirage, FormatImage, Image, ModeCorrection,
     PropositionCandidat, Question, QuestionCandidat, Reglages, TypeQuestion,
 };
 
-pub use cles::{ClesCandidat, Identite};
-pub use crypto::sceller;
 pub use resultats::{corriger, Copie, ReponseCopie, ResultatCorrige};
 
 const MAGIQUE: &[u8; 4] = b"QCMP";
-const FORMAT: u16 = 1;
-const TAILLE_SIGNATURE: usize = 64;
+const FORMAT: u16 = 2;
+/// Longueur minimale d'un mot de passe de paquet.
+pub const MOT_DE_PASSE_MIN: usize = 8;
+
+/// Clé maîtresse d'un paquet, tirée de son mot de passe. Le logiciel Candidat la conserve
+/// pour rouvrir le paquet sans redemander le mot de passe ; le Concepteur, pour lire les
+/// copies d'examen.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CleSecrete(Zeroizing<[u8; 32]>);
+
+impl CleSecrete {
+    pub fn octets(&self) -> &[u8; 32] {
+        &self.0
+    }
+
+    pub fn depuis_octets(octets: &[u8]) -> Option<Self> {
+        let octets: [u8; 32] = octets.try_into().ok()?;
+        Some(CleSecrete(Zeroizing::new(octets)))
+    }
+}
+
+impl std::fmt::Debug for CleSecrete {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("CleSecrete(…)")
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ErreurPaquet {
@@ -49,19 +69,19 @@ pub enum ErreurPaquet {
     FormatInconnu(u16),
     #[error("le paquet est illisible ou incomplet")]
     Illisible,
-    #[error("la signature du paquet ne correspond pas à votre organisation, ou le fichier a été modifié")]
-    SignatureInvalide,
-    #[error("le contenu chiffré du paquet a été modifié ou la clé ne correspond pas")]
+    #[error("mot de passe incorrect")]
+    MotDePasseIncorrect,
+    #[error("le mot de passe doit compter au moins {MOT_DE_PASSE_MIN} caractères")]
+    MotDePasseTropCourt,
+    #[error("le fichier a été modifié ou endommagé")]
     Altere,
-    #[error("clé invalide")]
-    CleInvalide,
     #[error("la question n° {0} n'existe pas dans ce paquet")]
     QuestionInconnue(usize),
     #[error("aucune question active à exporter")]
     Vide,
     #[error("ce fichier n'est pas une copie d'examen")]
     PasUneCopie,
-    #[error("cette copie a été produite pour un autre Concepteur")]
+    #[error("cette copie ne peut pas être ouverte avec la clé de ce paquet")]
     CopieEtrangere,
     #[error("cette copie ne correspond pas à ce paquet")]
     CorrigeIncorrect,
@@ -109,8 +129,18 @@ struct QuestionChiffree {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Contenu {
+struct Enveloppe {
     format: u16,
+    sel: [u8; 16],
+    cout: crypto::Cout,
+    /// Un petit bloc chiffré qui dit si le mot de passe est le bon.
+    temoin: crypto::Chiffre,
+    contenu: Vec<u8>,
+    sceau: [u8; 32],
+}
+
+#[derive(Serialize, Deserialize)]
+struct Contenu {
     id_paquet: [u8; 16],
     version: u32,
     type_paquet: TypePaquet,
@@ -118,9 +148,6 @@ struct Contenu {
     cree_le: String,
     reglages: ReglagesPaquet,
     domaines: Vec<DomainePaquet>,
-    cle_paquet: crypto::Chiffre,
-    /// Clé publique X25519 du Concepteur, pour sceller les résultats d'examen.
-    cle_resultats: [u8; 32],
     questions: Vec<QuestionChiffree>,
 }
 
@@ -152,8 +179,12 @@ struct CorrectionClaire {
     explication: Option<String>,
 }
 
-const USAGE_ENONCES: &str = "qcm enonces v1";
-const USAGE_CORRECTIONS: &str = "qcm corrections v1";
+const USAGE_ENONCES: &str = "qcm enonces v2";
+const USAGE_CORRECTIONS: &str = "qcm corrections v2";
+const USAGE_TEMOIN: &str = "qcm temoin v2";
+const USAGE_SCEAU: &str = "qcm sceau v2";
+pub(crate) const USAGE_COPIES: &str = "qcm copies v2";
+const TEMOIN: &[u8] = b"QCM";
 
 /// Données authentifiées d'un bloc : on ne peut pas déplacer un bloc d'une question ou
 /// d'un paquet à l'autre.
@@ -216,6 +247,14 @@ pub struct Corrige {
     /// Pour chaque question du paquet, dans l'ordre : son identifiant dans la base du
     /// Concepteur et les numéros des bonnes propositions dans le paquet.
     pub questions: Vec<(i64, Vec<i64>)>,
+    /// Clé maîtresse du paquet, pour ouvrir les copies d'examen sans le mot de passe.
+    pub cle: [u8; 32],
+}
+
+impl Corrige {
+    pub fn cle_secrete(&self) -> CleSecrete {
+        CleSecrete(Zeroizing::new(self.cle))
+    }
 }
 
 impl Corrige {
@@ -239,7 +278,7 @@ pub struct Export {
     pub corrige: Corrige,
 }
 
-/// Fabrique un paquet chiffré et signé à partir de questions lues dans la base.
+/// Fabrique un paquet chiffré par `mot_de_passe` à partir de questions lues dans la base.
 ///
 /// Les propositions de chaque question sont mélangées et renumérotées : leur identifiant
 /// dans le paquet ne révèle rien de l'ordre de saisie.
@@ -247,17 +286,21 @@ pub fn exporter(
     questions: &[Question],
     domaines: &[Domaine],
     options: &OptionsExport,
-    identite: &Identite,
+    mot_de_passe: &str,
 ) -> Result<Export, ErreurPaquet> {
     if questions.is_empty() {
         return Err(ErreurPaquet::Vide);
     }
+    if mot_de_passe.chars().count() < MOT_DE_PASSE_MIN {
+        return Err(ErreurPaquet::MotDePasseTropCourt);
+    }
     let mut id_paquet = [0u8; 16];
     OsRng.fill_bytes(&mut id_paquet);
-    let mut cle_paquet = Zeroizing::new([0u8; 32]);
-    OsRng.fill_bytes(cle_paquet.as_mut());
-    let cle_enonces = crypto::deriver(cle_paquet.as_ref(), &id_paquet, USAGE_ENONCES);
-    let cle_corrections = crypto::deriver(cle_paquet.as_ref(), &id_paquet, USAGE_CORRECTIONS);
+    let mut sel = [0u8; 16];
+    OsRng.fill_bytes(&mut sel);
+    let maitre = crypto::cle_du_mot_de_passe(mot_de_passe, &sel, crypto::COUT)?;
+    let cle_enonces = crypto::deriver(maitre.as_ref(), &sel, USAGE_ENONCES);
+    let cle_corrections = crypto::deriver(maitre.as_ref(), &sel, USAGE_CORRECTIONS);
     let mut rng = rand::rng();
 
     let utilises: BTreeSet<i64> = questions.iter().map(|q| q.domaine_id).collect();
@@ -266,6 +309,7 @@ pub fn exporter(
         id_paquet,
         version: options.version,
         questions: Vec::with_capacity(questions.len()),
+        cle: *maitre,
     };
     for (index, q) in questions.iter().enumerate() {
         valider(q).map_err(|e| ErreurPaquet::QuestionInvalide {
@@ -331,7 +375,6 @@ pub fn exporter(
     }
 
     let contenu = Contenu {
-        format: FORMAT,
         id_paquet,
         version: options.version,
         type_paquet: options.type_paquet,
@@ -353,19 +396,43 @@ pub fn exporter(
                 nom: d.nom.clone(),
             })
             .collect(),
-        cle_paquet: crypto::chiffrer(&identite.distribution, &id_paquet, cle_paquet.as_ref()),
-        cle_resultats: identite.cle_publique_resultats(),
         questions: chiffrees,
     };
-
+    let contenu = postcard::to_stdvec(&contenu).expect("sérialisation en mémoire");
+    let enveloppe = Enveloppe {
+        format: FORMAT,
+        sel,
+        cout: crypto::COUT,
+        temoin: crypto::chiffrer(
+            &crypto::deriver(maitre.as_ref(), &sel, USAGE_TEMOIN),
+            &sel,
+            TEMOIN,
+        ),
+        sceau: crypto::sceau(
+            &crypto::deriver(maitre.as_ref(), &sel, USAGE_SCEAU),
+            &contenu,
+        ),
+        contenu,
+    };
     let mut fichier = MAGIQUE.to_vec();
-    fichier.extend(postcard::to_stdvec(&contenu).expect("sérialisation en mémoire"));
-    let signature = identite.signature.sign(&fichier);
-    fichier.extend_from_slice(&signature.to_bytes());
+    fichier.extend(postcard::to_stdvec(&enveloppe).expect("sérialisation en mémoire"));
     Ok(Export { fichier, corrige })
 }
 
 // ---------------------------------------------------------------- ouverture
+
+fn lire_enveloppe(fichier: &[u8]) -> Result<Enveloppe, ErreurPaquet> {
+    let corps = fichier
+        .strip_prefix(MAGIQUE.as_slice())
+        .ok_or(ErreurPaquet::PasUnPaquet)?;
+    // Le numéro de format d'abord, pour un message clair si le paquet est trop récent.
+    let (format, _) =
+        postcard::take_from_bytes::<u16>(corps).map_err(|_| ErreurPaquet::PasUnPaquet)?;
+    if format != FORMAT {
+        return Err(ErreurPaquet::FormatInconnu(format));
+    }
+    postcard::from_bytes(corps).map_err(|_| ErreurPaquet::Illisible)
+}
 
 /// Correction d'une question du paquet.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -378,41 +445,53 @@ pub struct CorrectionPaquet {
 /// chaque énoncé et chaque correction l'est seulement quand on le demande.
 pub struct PaquetOuvert {
     contenu: Contenu,
+    cle: CleSecrete,
     cle_enonces: Zeroizing<[u8; 32]>,
     cle_corrections: Zeroizing<[u8; 32]>,
 }
 
 impl PaquetOuvert {
-    /// Vérifie la signature puis ouvre la clé du paquet avec les clés de l'organisation.
-    pub fn ouvrir(fichier: &[u8], cles: &ClesCandidat) -> Result<Self, ErreurPaquet> {
-        if fichier.len() < MAGIQUE.len() + TAILLE_SIGNATURE || !fichier.starts_with(MAGIQUE) {
-            return Err(ErreurPaquet::PasUnPaquet);
-        }
-        let (signe, signature) = fichier.split_at(fichier.len() - TAILLE_SIGNATURE);
-        let signature =
-            Signature::from_slice(signature).map_err(|_| ErreurPaquet::SignatureInvalide)?;
-        cles.cle_verification()?
-            .verify_strict(signe, &signature)
-            .map_err(|_| ErreurPaquet::SignatureInvalide)?;
+    /// Ouvre un paquet avec son mot de passe.
+    pub fn ouvrir(fichier: &[u8], mot_de_passe: &str) -> Result<Self, ErreurPaquet> {
+        let enveloppe = lire_enveloppe(fichier)?;
+        let maitre = crypto::cle_du_mot_de_passe(mot_de_passe, &enveloppe.sel, enveloppe.cout)?;
+        Self::avec_maitre(enveloppe, CleSecrete(maitre))
+    }
 
-        let corps = &signe[MAGIQUE.len()..];
-        // Lire d'abord le numéro de format, pour un message clair si le paquet est trop récent.
-        let format: u16 = postcard::take_from_bytes::<u16>(corps)
-            .map_err(|_| ErreurPaquet::Illisible)?
-            .0;
-        if format != FORMAT {
-            return Err(ErreurPaquet::FormatInconnu(format));
+    /// Rouvre un paquet avec la clé retenue lors d'une première ouverture.
+    pub fn ouvrir_avec_cle(fichier: &[u8], cle: &CleSecrete) -> Result<Self, ErreurPaquet> {
+        Self::avec_maitre(lire_enveloppe(fichier)?, cle.clone())
+    }
+
+    fn avec_maitre(enveloppe: Enveloppe, cle: CleSecrete) -> Result<Self, ErreurPaquet> {
+        let sel = enveloppe.sel;
+        let maitre = cle.octets();
+        crypto::dechiffrer(
+            &crypto::deriver(maitre, &sel, USAGE_TEMOIN),
+            &sel,
+            &enveloppe.temoin,
+        )
+        .map_err(|_| ErreurPaquet::MotDePasseIncorrect)?;
+        if !crypto::verifier_sceau(
+            &crypto::deriver(maitre, &sel, USAGE_SCEAU),
+            &enveloppe.contenu,
+            &enveloppe.sceau,
+        ) {
+            return Err(ErreurPaquet::Altere);
         }
-        let contenu: Contenu = postcard::from_bytes(corps).map_err(|_| ErreurPaquet::Illisible)?;
-        let cle_paquet =
-            crypto::dechiffrer(&cles.distribution, &contenu.id_paquet, &contenu.cle_paquet)?;
-        let cle_enonces = crypto::deriver(&cle_paquet, &contenu.id_paquet, USAGE_ENONCES);
-        let cle_corrections = crypto::deriver(&cle_paquet, &contenu.id_paquet, USAGE_CORRECTIONS);
+        let contenu: Contenu =
+            postcard::from_bytes(&enveloppe.contenu).map_err(|_| ErreurPaquet::Illisible)?;
         Ok(PaquetOuvert {
             contenu,
-            cle_enonces,
-            cle_corrections,
+            cle_enonces: crypto::deriver(maitre, &sel, USAGE_ENONCES),
+            cle_corrections: crypto::deriver(maitre, &sel, USAGE_CORRECTIONS),
+            cle,
         })
+    }
+
+    /// Clé à conserver pour rouvrir ce paquet sans son mot de passe.
+    pub fn cle(&self) -> &CleSecrete {
+        &self.cle
     }
 
     pub fn id(&self) -> [u8; 16] {
@@ -441,11 +520,6 @@ impl PaquetOuvert {
 
     pub fn nombre_questions(&self) -> usize {
         self.contenu.questions.len()
-    }
-
-    /// Clé publique sur laquelle sceller les résultats d'un examen.
-    pub fn cle_resultats(&self) -> [u8; 32] {
-        self.contenu.cle_resultats
     }
 
     /// Réglages décidés par le Concepteur pour ce paquet.

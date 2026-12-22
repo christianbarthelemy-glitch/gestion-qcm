@@ -6,6 +6,8 @@ use rand::SeedableRng;
 
 use super::*;
 
+pub(crate) const MDP: &str = "cheval correct agrafe";
+
 const PNG: [u8; 9] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0];
 
 pub(crate) fn question(id: i64, domaine_id: i64, niveau: u32, enonce: &str) -> Question {
@@ -82,16 +84,15 @@ pub(crate) fn options(type_paquet: TypePaquet) -> OptionsExport {
 
 #[test]
 fn aller_retour_entrainement() {
-    let identite = Identite::generer();
     let fichier = exporter(
         &questions(),
         &domaines(),
         &options(TypePaquet::Entrainement),
-        &identite,
+        MDP,
     )
     .unwrap()
     .fichier;
-    let paquet = PaquetOuvert::ouvrir(&fichier, &identite.cles_candidat()).unwrap();
+    let paquet = PaquetOuvert::ouvrir(&fichier, MDP).unwrap();
 
     assert_eq!(paquet.type_paquet(), TypePaquet::Entrainement);
     assert_eq!(paquet.version(), 3);
@@ -107,7 +108,6 @@ fn aller_retour_entrainement() {
     assert_eq!(paquet.reglages().duree, Some(Duration::from_secs(1200)));
     assert_eq!(paquet.niveaux(1), [1, 2, 3]);
     assert_eq!(paquet.disponibles(1, 2, 3).len(), 4);
-    assert_eq!(paquet.cle_resultats(), identite.cle_publique_resultats());
 
     let q = paquet.question(0).unwrap();
     assert_eq!(q.enonce, "Question réseau 1");
@@ -128,16 +128,15 @@ fn aller_retour_entrainement() {
 
 #[test]
 fn les_propositions_sont_renumerotees() {
-    let identite = Identite::generer();
     let fichier = exporter(
         &questions(),
         &domaines(),
         &options(TypePaquet::Entrainement),
-        &identite,
+        MDP,
     )
     .unwrap()
     .fichier;
-    let paquet = PaquetOuvert::ouvrir(&fichier, &identite.cles_candidat()).unwrap();
+    let paquet = PaquetOuvert::ouvrir(&fichier, MDP).unwrap();
     for rang in 0..paquet.nombre_questions() {
         let ids: Vec<i64> = paquet
             .question(rang)
@@ -152,16 +151,10 @@ fn les_propositions_sont_renumerotees() {
 
 #[test]
 fn un_examen_ne_contient_aucune_correction() {
-    let identite = Identite::generer();
-    let fichier = exporter(
-        &questions(),
-        &domaines(),
-        &options(TypePaquet::Examen),
-        &identite,
-    )
-    .unwrap()
-    .fichier;
-    let paquet = PaquetOuvert::ouvrir(&fichier, &identite.cles_candidat()).unwrap();
+    let fichier = exporter(&questions(), &domaines(), &options(TypePaquet::Examen), MDP)
+        .unwrap()
+        .fichier;
+    let paquet = PaquetOuvert::ouvrir(&fichier, MDP).unwrap();
     for rang in 0..paquet.nombre_questions() {
         assert_eq!(paquet.correction(rang).unwrap(), None);
     }
@@ -172,12 +165,11 @@ fn un_examen_ne_contient_aucune_correction() {
 
 #[test]
 fn le_fichier_ne_contient_aucun_texte_en_clair() {
-    let identite = Identite::generer();
     let fichier = exporter(
         &questions(),
         &domaines(),
         &options(TypePaquet::Entrainement),
-        &identite,
+        MDP,
     )
     .unwrap()
     .fichier;
@@ -189,106 +181,104 @@ fn le_fichier_ne_contient_aucun_texte_en_clair() {
 }
 
 #[test]
-fn une_autre_organisation_ne_peut_pas_ouvrir_le_paquet() {
-    let identite = Identite::generer();
+fn un_mauvais_mot_de_passe_est_refuse() {
     let fichier = exporter(
         &questions(),
         &domaines(),
         &options(TypePaquet::Entrainement),
-        &identite,
+        MDP,
     )
     .unwrap()
     .fichier;
     assert_eq!(
-        PaquetOuvert::ouvrir(&fichier, &Identite::generer().cles_candidat()).err(),
-        Some(ErreurPaquet::SignatureInvalide)
+        PaquetOuvert::ouvrir(&fichier, "autre mot de passe").err(),
+        Some(ErreurPaquet::MotDePasseIncorrect)
+    );
+    let autre = CleSecrete::depuis_octets(&[7u8; 32]).unwrap();
+    assert_eq!(
+        PaquetOuvert::ouvrir_avec_cle(&fichier, &autre).err(),
+        Some(ErreurPaquet::MotDePasseIncorrect)
+    );
+}
+
+#[test]
+fn la_cle_retenue_rouvre_le_paquet() {
+    let fichier = exporter(
+        &questions(),
+        &domaines(),
+        &options(TypePaquet::Entrainement),
+        MDP,
+    )
+    .unwrap()
+    .fichier;
+    let cle = PaquetOuvert::ouvrir(&fichier, MDP).unwrap().cle().clone();
+    let paquet = PaquetOuvert::ouvrir_avec_cle(&fichier, &cle).unwrap();
+    assert_eq!(paquet.question(0).unwrap().enonce, "Question réseau 1");
+}
+
+#[test]
+fn mot_de_passe_trop_court_refuse() {
+    assert_eq!(
+        exporter(
+            &questions(),
+            &domaines(),
+            &options(TypePaquet::Examen),
+            "court"
+        )
+        .err(),
+        Some(ErreurPaquet::MotDePasseTropCourt)
     );
 }
 
 #[test]
 fn un_paquet_modifie_est_refuse() {
-    let identite = Identite::generer();
     let fichier = exporter(
         &questions(),
         &domaines(),
         &options(TypePaquet::Entrainement),
-        &identite,
+        MDP,
     )
     .unwrap()
     .fichier;
-    for position in [5, fichier.len() / 2, fichier.len() - 70, fichier.len() - 1] {
+    for position in [
+        6,
+        fichier.len() / 3,
+        fichier.len() / 2,
+        fichier.len() - 40,
+        fichier.len() - 1,
+    ] {
         let mut altere = fichier.clone();
         altere[position] ^= 0x01;
         assert!(
-            PaquetOuvert::ouvrir(&altere, &identite.cles_candidat()).is_err(),
+            PaquetOuvert::ouvrir(&altere, MDP).is_err(),
             "octet {position} modifié"
         );
     }
 }
 
 #[test]
-fn un_paquet_signe_par_un_autre_concepteur_est_refuse_meme_avec_la_bonne_cle_de_distribution() {
-    // Un faussaire qui connaîtrait la clé de distribution ne peut pas signer à la place du Concepteur.
-    let vrai = Identite::generer();
-    let faussaire = Identite::depuis_texte(&{
-        let mut texte = Identite::generer().vers_texte().to_string();
-        // Même clé de distribution que le vrai Concepteur, autre clé de signature.
-        let vrai_texte = vrai.vers_texte();
-        let b = |t: &str| {
-            base64::Engine::decode(
-                &base64::engine::general_purpose::STANDARD,
-                t.trim_start_matches("qcm-identite-1:"),
-            )
-            .unwrap()
-        };
-        let mut octets = b(&texte);
-        octets[32..64].copy_from_slice(&b(&vrai_texte)[32..64]);
-        texte = format!(
-            "qcm-identite-1:{}",
-            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, octets)
-        );
-        texte
-    })
-    .unwrap();
-    let faux = exporter(
-        &questions(),
-        &domaines(),
-        &options(TypePaquet::Entrainement),
-        &faussaire,
-    )
-    .unwrap()
-    .fichier;
-    assert_eq!(
-        PaquetOuvert::ouvrir(&faux, &vrai.cles_candidat()).err(),
-        Some(ErreurPaquet::SignatureInvalide)
-    );
-}
-
-#[test]
 fn fichier_quelconque_refuse() {
-    let cles = Identite::generer().cles_candidat();
     assert_eq!(
-        PaquetOuvert::ouvrir(b"bonjour", &cles).err(),
+        PaquetOuvert::ouvrir(b"bonjour", MDP).err(),
         Some(ErreurPaquet::PasUnPaquet)
     );
     assert_eq!(
-        PaquetOuvert::ouvrir(&[0u8; 200], &cles).err(),
+        PaquetOuvert::ouvrir(&[0u8; 200], MDP).err(),
         Some(ErreurPaquet::PasUnPaquet)
     );
 }
 
 #[test]
 fn tirage_dans_le_paquet() {
-    let identite = Identite::generer();
     let fichier = exporter(
         &questions(),
         &domaines(),
         &options(TypePaquet::Entrainement),
-        &identite,
+        MDP,
     )
     .unwrap()
     .fichier;
-    let paquet = PaquetOuvert::ouvrir(&fichier, &identite.cles_candidat()).unwrap();
+    let paquet = PaquetOuvert::ouvrir(&fichier, MDP).unwrap();
     let mut rng = StdRng::seed_from_u64(1);
     let critere = CritereSerie {
         domaine_id: 1,
@@ -313,15 +303,14 @@ fn tirage_dans_le_paquet() {
 
 #[test]
 fn export_vide_ou_invalide_refuse() {
-    let identite = Identite::generer();
     assert_eq!(
-        exporter(&[], &domaines(), &options(TypePaquet::Examen), &identite).err(),
+        exporter(&[], &domaines(), &options(TypePaquet::Examen), MDP).err(),
         Some(ErreurPaquet::Vide)
     );
     let mut qs = questions();
     qs[2].reponses.iter_mut().for_each(|r| r.correcte = false);
     assert!(matches!(
-        exporter(&qs, &domaines(), &options(TypePaquet::Examen), &identite),
+        exporter(&qs, &domaines(), &options(TypePaquet::Examen), MDP),
         Err(ErreurPaquet::QuestionInvalide { id: 3, .. })
     ));
 }
@@ -336,15 +325,8 @@ fn empreinte_sha256() {
 
 #[test]
 fn le_corrige_correspond_au_paquet() {
-    let identite = Identite::generer();
-    let export = exporter(
-        &questions(),
-        &domaines(),
-        &options(TypePaquet::Examen),
-        &identite,
-    )
-    .unwrap();
-    let paquet = PaquetOuvert::ouvrir(&export.fichier, &identite.cles_candidat()).unwrap();
+    let export = exporter(&questions(), &domaines(), &options(TypePaquet::Examen), MDP).unwrap();
+    let paquet = PaquetOuvert::ouvrir(&export.fichier, MDP).unwrap();
     let corrige = Corrige::depuis_octets(&export.corrige.vers_octets()).unwrap();
     assert_eq!(corrige.id_paquet, paquet.id());
     assert_eq!(corrige.version, 3);

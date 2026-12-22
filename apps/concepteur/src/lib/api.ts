@@ -96,15 +96,15 @@ export const passation = {
     invoke<Serie>("demarrer_test", { critere, reglages }),
 };
 
-// --------------------------------------------- clés et paquets pour le Candidat
+// ------------------------------------------------- paquets pour le Candidat
 
 export type TypePaquet = "entrainement" | "examen";
 
-export interface InfoCles {
-  /** Empreinte de la clé de signature ; `null` : pas encore de clés. */
-  empreinte: string | null;
+export interface InfoExport {
   titre: string;
   prochaine_version: number;
+  /** Longueur minimale du mot de passe d'un paquet. */
+  mot_de_passe_min: number;
 }
 
 export interface DemandeExport {
@@ -114,6 +114,7 @@ export interface DemandeExport {
   /** Domaines à inclure ; vide : tous. */
   domaines: number[];
   reglages: Reglages;
+  mot_de_passe: string;
 }
 
 export interface LigneExport {
@@ -152,15 +153,11 @@ export interface CopieCorrigee {
 
 export const paquets = {
   corrigerCopies: (chemins: string[]) => invoke<CopieCorrigee[]>("corriger_copies", { chemins }),
-  infoCles: () => invoke<InfoCles>("info_cles"),
-  creerCles: () => invoke<string>("creer_cles"),
-  sauvegarderCles: (chemin: string) => invoke<void>("sauvegarder_cles", { chemin }),
-  importerCles: (chemin: string) => invoke<string>("importer_cles", { chemin }),
-  enregistrerClesCandidat: (chemin: string) =>
-    invoke<void>("enregistrer_cles_candidat", { chemin }),
+  infoExport: () => invoke<InfoExport>("info_export"),
   exporter: (demande: DemandeExport) => invoke<LigneExport>("exporter_paquet", { demande }),
   exports: () => invoke<LigneExport[]>("exports"),
-  verifier: (chemin: string) => invoke<PaquetVerifie>("verifier_paquet", { chemin }),
+  verifier: (chemin: string, motDePasse: string) =>
+    invoke<PaquetVerifie>("verifier_paquet", { chemin, motDePasse }),
 };
 
 // ------------------------------------------------------------------------- PDF

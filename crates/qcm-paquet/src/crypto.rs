@@ -1,15 +1,15 @@
-//! Primitives : AES-256-GCM, dérivation HKDF-SHA256, résultats scellés (X25519).
+//! Primitives : dérivation du mot de passe (Argon2id), sous-clés (HKDF-SHA256),
+//! chiffrement authentifié (AES-256-GCM), sceau d'intégrité (HMAC-SHA256).
 
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use hkdf::Hkdf;
+use hmac::{Hmac, Mac};
 use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
-use x25519_dalek::{EphemeralSecret, PublicKey};
 use zeroize::Zeroizing;
 
-use crate::cles::Identite;
 use crate::ErreurPaquet;
 
 /// Un bloc chiffré et authentifié.
@@ -58,42 +58,58 @@ pub(crate) fn deriver(maitre: &[u8], sel: &[u8], usage: &str) -> Zeroizing<[u8; 
     cle
 }
 
-#[derive(Serialize, Deserialize)]
-struct Scelle {
-    ephemere: [u8; 32],
-    chiffre: Chiffre,
+/// Coût de la dérivation du mot de passe : mémoire en Kio et nombre de passes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Cout {
+    pub memoire_kio: u32,
+    pub passes: u32,
 }
 
-const USAGE_RESULTATS: &str = "qcm resultats v1";
+/// Environ une demi-seconde sur un PC ordinaire : rend très lent l'essai de mots de passe
+/// au hasard.
+#[cfg(not(test))]
+pub(crate) const COUT: Cout = Cout {
+    memoire_kio: 64 * 1024,
+    passes: 3,
+};
+#[cfg(test)]
+pub(crate) const COUT: Cout = Cout {
+    memoire_kio: 256,
+    passes: 1,
+};
 
-/// Chiffre `donnees` pour le seul détenteur de la clé privée correspondant à `destinataire`.
-///
-/// Le logiciel Candidat peut écrire des résultats d'examen, mais pas les relire.
-pub fn sceller(destinataire: &[u8; 32], donnees: &[u8]) -> Vec<u8> {
-    let ephemere = EphemeralSecret::random_from_rng(OsRng);
-    let publique = PublicKey::from(&ephemere);
-    let partage = ephemere.diffie_hellman(&PublicKey::from(*destinataire));
-    let sel = [publique.as_bytes().as_slice(), destinataire.as_slice()].concat();
-    let cle = deriver(partage.as_bytes(), &sel, USAGE_RESULTATS);
-    let scelle = Scelle {
-        ephemere: publique.to_bytes(),
-        chiffre: chiffrer(&cle, &sel, donnees),
-    };
-    postcard::to_stdvec(&scelle).expect("sérialisation en mémoire")
+/// Clé maîtresse tirée du mot de passe et du sel du paquet (Argon2id).
+pub(crate) fn cle_du_mot_de_passe(
+    mot_de_passe: &str,
+    sel: &[u8; 16],
+    cout: Cout,
+) -> Result<Zeroizing<[u8; 32]>, ErreurPaquet> {
+    let parametres = argon2::Params::new(cout.memoire_kio, cout.passes, 1, Some(32))
+        .map_err(|_| ErreurPaquet::Illisible)?;
+    let argon = argon2::Argon2::new(
+        argon2::Algorithm::Argon2id,
+        argon2::Version::V0x13,
+        parametres,
+    );
+    let mut cle = Zeroizing::new([0u8; 32]);
+    argon
+        .hash_password_into(mot_de_passe.as_bytes(), sel, cle.as_mut())
+        .map_err(|_| ErreurPaquet::Illisible)?;
+    Ok(cle)
 }
 
-impl Identite {
-    /// Ouvre des résultats scellés par un logiciel Candidat.
-    pub fn desceller(&self, scelle: &[u8]) -> Result<Zeroizing<Vec<u8>>, ErreurPaquet> {
-        let scelle: Scelle = postcard::from_bytes(scelle).map_err(|_| ErreurPaquet::Illisible)?;
-        let destinataire = self.cle_publique_resultats();
-        let partage = self
-            .resultats
-            .diffie_hellman(&PublicKey::from(scelle.ephemere));
-        let sel = [scelle.ephemere.as_slice(), destinataire.as_slice()].concat();
-        let cle = deriver(partage.as_bytes(), &sel, USAGE_RESULTATS);
-        dechiffrer(&cle, &sel, &scelle.chiffre)
-    }
+pub(crate) fn sceau(cle: &[u8; 32], donnees: &[u8]) -> [u8; 32] {
+    let mut mac =
+        <Hmac<Sha256> as Mac>::new_from_slice(cle).expect("toute longueur de clé convient");
+    mac.update(donnees);
+    mac.finalize().into_bytes().into()
+}
+
+pub(crate) fn verifier_sceau(cle: &[u8; 32], donnees: &[u8], attendu: &[u8; 32]) -> bool {
+    let mut mac =
+        <Hmac<Sha256> as Mac>::new_from_slice(cle).expect("toute longueur de clé convient");
+    mac.update(donnees);
+    mac.verify_slice(attendu).is_ok()
 }
 
 #[cfg(test)]
@@ -125,19 +141,22 @@ mod tests {
     }
 
     #[test]
-    fn deux_chiffrements_du_meme_texte_different() {
-        let cle = [1u8; 32];
-        assert_ne!(chiffrer(&cle, b"", b"x"), chiffrer(&cle, b"", b"x"));
+    fn mot_de_passe() {
+        let sel = [3u8; 16];
+        let a = cle_du_mot_de_passe("Été 2026 !", &sel, COUT).unwrap();
+        assert_eq!(a, cle_du_mot_de_passe("Été 2026 !", &sel, COUT).unwrap());
+        assert_ne!(a, cle_du_mot_de_passe("ete 2026 !", &sel, COUT).unwrap());
+        assert_ne!(
+            a,
+            cle_du_mot_de_passe("Été 2026 !", &[4u8; 16], COUT).unwrap()
+        );
     }
 
     #[test]
-    fn seul_le_concepteur_ouvre_les_resultats_scelles() {
-        let concepteur = Identite::generer();
-        let scelle = sceller(&concepteur.cle_publique_resultats(), b"Dupont : 14/20");
-        assert_eq!(
-            concepteur.desceller(&scelle).unwrap().as_slice(),
-            b"Dupont : 14/20"
-        );
-        assert!(Identite::generer().desceller(&scelle).is_err());
+    fn sceau_hmac() {
+        let s = sceau(&[1u8; 32], b"contenu");
+        assert!(verifier_sceau(&[1u8; 32], b"contenu", &s));
+        assert!(!verifier_sceau(&[1u8; 32], b"contenX", &s));
+        assert!(!verifier_sceau(&[2u8; 32], b"contenu", &s));
     }
 }

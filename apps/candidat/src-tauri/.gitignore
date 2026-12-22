@@ -1,5 +1,2 @@
 /target
 /gen/schemas
-# Clés et paquet intégrés à la fabrication : jamais dans le dépôt
-cles-candidat.txt
-paquet.qcmp

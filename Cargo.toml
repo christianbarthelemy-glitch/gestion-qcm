@@ -13,3 +13,11 @@ members = [
 edition = "2021"
 license = "MIT OR Apache-2.0"
 rust-version = "1.80"
+
+# Argon2 (mot de passe des paquets) est très lent sans optimisation : on l'optimise même en
+# mode développement, pour que l'ouverture d'un paquet reste rapide pendant les essais.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

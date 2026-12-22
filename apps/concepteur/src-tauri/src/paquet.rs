@@ -1,21 +1,20 @@
-//! Clés de l'organisation et paquets chiffrés pour le logiciel Candidat.
+//! Paquets chiffrés par mot de passe pour le logiciel Candidat, et copies d'examen.
 
 use std::collections::HashSet;
 use std::fs;
 
-use qcm_core::{Base, FiltreQuestions, NouvelExport};
+use qcm_core::{FiltreQuestions, NouvelExport};
 use qcm_paquet::{
-    corriger, exporter, id_hex, ClesCandidat, Corrige, Identite, OptionsExport, PaquetOuvert,
-    TypePaquet,
+    corriger, exporter, id_hex, Copie, Corrige, OptionsExport, PaquetOuvert, TypePaquet,
+    MOT_DE_PASSE_MIN,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
+use zeroize::Zeroizing;
 
 use crate::dto::{ErreurApi, ReglagesDto};
 use crate::{Etat, Reponse};
 
-/// Clé du paramètre qui conserve l'identité dans la base du Concepteur.
-const PARAMETRE_IDENTITE: &str = "identite";
 /// Titre affiché par le Candidat, retenu d'un export à l'autre.
 const PARAMETRE_TITRE: &str = "titre_paquet";
 
@@ -23,86 +22,22 @@ fn erreur_fichier(action: &str, e: std::io::Error) -> ErreurApi {
     ErreurApi::simple(format!("Impossible {action} : {e}"))
 }
 
-fn lire_identite(base: &Base) -> qcm_core::Resultat<Option<String>> {
-    base.parametre(PARAMETRE_IDENTITE)
-}
-
-fn identite(etat: &Etat) -> Reponse<Identite> {
-    let texte = etat
-        .avec_base(|b| lire_identite(b))?
-        .ok_or_else(|| ErreurApi::simple("Cette base n'a pas encore de clés d'organisation."))?;
-    Ok(Identite::depuis_texte(&texte)?)
-}
-
 #[derive(Serialize)]
-pub struct InfoCles {
-    /// Empreinte de la clé de signature ; absente si la base n'a pas encore de clés.
-    empreinte: Option<String>,
+pub struct InfoExport {
     titre: String,
     prochaine_version: u32,
+    mot_de_passe_min: usize,
 }
 
 #[tauri::command]
-pub fn info_cles(etat: State<'_, Etat>) -> Reponse<InfoCles> {
-    let (texte, titre, prochaine_version) = etat.avec_base(|b| {
-        Ok((
-            lire_identite(b)?,
-            b.parametre(PARAMETRE_TITRE)?,
-            b.prochaine_version()?,
-        ))
-    })?;
-    let empreinte = match texte {
-        Some(t) => Some(Identite::depuis_texte(&t)?.empreinte()),
-        None => None,
-    };
-    Ok(InfoCles {
-        empreinte,
+pub fn info_export(etat: State<'_, Etat>) -> Reponse<InfoExport> {
+    let (titre, prochaine_version) =
+        etat.avec_base(|b| Ok((b.parametre(PARAMETRE_TITRE)?, b.prochaine_version()?)))?;
+    Ok(InfoExport {
         titre: titre.unwrap_or_default(),
         prochaine_version,
+        mot_de_passe_min: MOT_DE_PASSE_MIN,
     })
-}
-
-/// Crée les clés de l'organisation. Refusé si la base en a déjà : les remplacer rendrait
-/// inutilisables les logiciels Candidat déjà installés.
-#[tauri::command]
-pub fn creer_cles(etat: State<'_, Etat>) -> Reponse<String> {
-    let identite = Identite::generer();
-    etat.avec_base(|b| {
-        if lire_identite(b)?.is_none() {
-            b.definir_parametre(PARAMETRE_IDENTITE, &identite.vers_texte())?;
-        }
-        Ok(())
-    })?;
-    info_cles(etat)?
-        .empreinte
-        .ok_or_else(|| ErreurApi::simple("Erreur interne : clés non enregistrées."))
-}
-
-/// Copie de sauvegarde des clés secrètes, pour les retrouver sur un autre poste Concepteur.
-#[tauri::command]
-pub fn sauvegarder_cles(etat: State<'_, Etat>, chemin: String) -> Reponse<()> {
-    let identite = identite(&etat)?;
-    fs::write(&chemin, identite.vers_texte().as_bytes())
-        .map_err(|e| erreur_fichier("d'écrire la sauvegarde", e))
-}
-
-/// Reprend les clés d'une sauvegarde. Si la base en a déjà d'autres, elles sont remplacées.
-#[tauri::command]
-pub fn importer_cles(etat: State<'_, Etat>, chemin: String) -> Reponse<String> {
-    let texte = fs::read_to_string(&chemin).map_err(|e| erreur_fichier("de lire le fichier", e))?;
-    let identite = Identite::depuis_texte(&texte).map_err(|_| {
-        ErreurApi::simple("Ce fichier n'est pas une sauvegarde de clés du Concepteur.")
-    })?;
-    etat.avec_base(|b| b.definir_parametre(PARAMETRE_IDENTITE, &identite.vers_texte()))?;
-    Ok(identite.empreinte())
-}
-
-/// Écrit le fichier de clés à intégrer au logiciel Candidat lors de sa fabrication.
-#[tauri::command]
-pub fn enregistrer_cles_candidat(etat: State<'_, Etat>, chemin: String) -> Reponse<()> {
-    let cles = identite(&etat)?.cles_candidat();
-    fs::write(&chemin, cles.vers_texte().as_bytes())
-        .map_err(|e| erreur_fichier("d'écrire le fichier", e))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,6 +73,7 @@ pub struct DemandeExport {
     /// Domaines à inclure ; vide : tous.
     domaines: Vec<i64>,
     reglages: ReglagesDto,
+    mot_de_passe: Zeroizing<String>,
 }
 
 #[derive(Serialize)]
@@ -164,7 +100,6 @@ impl From<qcm_core::LigneExport> for LigneExportDto {
 /// Fabrique le paquet chiffré avec les questions actives des domaines choisis.
 #[tauri::command]
 pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse<LigneExportDto> {
-    let identite = identite(&etat)?;
     let type_paquet = TypePaquet::from(demande.type_paquet);
     let choisis: HashSet<i64> = demande.domaines.iter().copied().collect();
     let (questions, domaines, version, cree_le) = etat.avec_base(|b| {
@@ -191,7 +126,7 @@ pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse
         cree_le: cree_le.clone(),
         reglages: demande.reglages.into(),
     };
-    let export = exporter(&questions, &domaines, &options, &identite)?;
+    let export = exporter(&questions, &domaines, &options, &demande.mot_de_passe)?;
     fs::write(&demande.chemin, &export.fichier)
         .map_err(|e| erreur_fichier("d'écrire le paquet", e))?;
     let empreinte = qcm_paquet::empreinte(&export.fichier);
@@ -241,12 +176,16 @@ pub struct PaquetVerifie {
     connu: bool,
 }
 
-/// Ouvre un paquet comme le ferait le logiciel Candidat : signature, clés, chaque question.
+/// Ouvre un paquet comme le ferait le logiciel Candidat : mot de passe, intégrité, chaque
+/// question.
 #[tauri::command]
-pub fn verifier_paquet(etat: State<'_, Etat>, chemin: String) -> Reponse<PaquetVerifie> {
+pub fn verifier_paquet(
+    etat: State<'_, Etat>,
+    chemin: String,
+    mot_de_passe: Zeroizing<String>,
+) -> Reponse<PaquetVerifie> {
     let octets = fs::read(&chemin).map_err(|e| erreur_fichier("de lire le paquet", e))?;
-    let cles: ClesCandidat = identite(&etat)?.cles_candidat();
-    let paquet = PaquetOuvert::ouvrir(&octets, &cles)?;
+    let paquet = PaquetOuvert::ouvrir(&octets, &mot_de_passe)?;
     for rang in 0..paquet.nombre_questions() {
         paquet.question(rang)?;
         paquet.correction(rang)?;
@@ -293,17 +232,18 @@ pub struct CopieCorrigee {
     temps_ecoule: bool,
 }
 
-fn corriger_copie(identite: &Identite, etat: &Etat, octets: &[u8]) -> Reponse<CopieCorrigee> {
-    let copie = identite.ouvrir_copie(octets)?;
+fn corriger_copie(etat: &Etat, octets: &[u8]) -> Reponse<CopieCorrigee> {
+    let id_paquet = Copie::paquet_de(octets)?;
     let corrige = etat
-        .avec_base(|b| b.corrige_export(&id_hex(&copie.id_paquet)))?
+        .avec_base(|b| b.corrige_export(&id_hex(&id_paquet)))?
         .ok_or_else(|| {
-            ErreurApi::simple(format!(
-                "Le paquet n° {} de cette copie n'a pas été exporté depuis cette base.",
-                copie.version
-            ))
+            ErreurApi::simple(
+                "Le paquet de cette copie n'a pas été exporté depuis cette base.".to_owned(),
+            )
         })?;
-    let resultat = corriger(&copie, &Corrige::depuis_octets(&corrige)?)?;
+    let corrige = Corrige::depuis_octets(&corrige)?;
+    let copie = Copie::ouvrir(octets, &corrige)?;
+    let resultat = corriger(&copie, &corrige)?;
     Ok(CopieCorrigee {
         fichier: String::new(),
         erreur: None,
@@ -326,7 +266,6 @@ fn corriger_copie(identite: &Identite, etat: &Etat, octets: &[u8]) -> Reponse<Co
 /// Déchiffre et corrige des copies d'examen (fichiers `.qcmr` rapportés des postes candidats).
 #[tauri::command]
 pub fn corriger_copies(etat: State<'_, Etat>, chemins: Vec<String>) -> Reponse<Vec<CopieCorrigee>> {
-    let identite = identite(&etat)?;
     Ok(chemins
         .into_iter()
         .map(|chemin| {
@@ -336,7 +275,7 @@ pub fn corriger_copies(etat: State<'_, Etat>, chemins: Vec<String>) -> Reponse<V
                 .unwrap_or_else(|| chemin.clone());
             let resultat = fs::read(&chemin)
                 .map_err(|e| erreur_fichier("de lire la copie", e))
-                .and_then(|octets| corriger_copie(&identite, &etat, &octets));
+                .and_then(|octets| corriger_copie(&etat, &octets));
             match resultat {
                 Ok(c) => CopieCorrigee {
                     fichier: nom_fichier,

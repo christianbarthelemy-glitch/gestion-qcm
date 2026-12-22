@@ -12,7 +12,7 @@ Technologies : Tauri 2, Rust, SQLite, Svelte. Tout est open source.
 | Dossier | Contenu |
 | --- | --- |
 | `crates/qcm-core` | Cœur commun : modèle des questions, règles de cohérence, base SQLite, tirage sans doublon, déroulement d'une série (correction immédiate ou à la fin, chronomètre), score « tout ou rien » |
-| `crates/qcm-paquet` | Paquet `.qcmp` pour le logiciel Candidat : chaque énoncé et chaque correction chiffré à part (AES-256-GCM), fichier signé (Ed25519), paquet « examen » sans aucune bonne réponse, résultats d'examen scellés pour le seul Concepteur (X25519) |
+| `crates/qcm-paquet` | Paquet `.qcmp` pour le logiciel Candidat : protégé par un mot de passe (Argon2id), chaque énoncé et chaque correction chiffré à part (AES-256-GCM), fichier scellé contre toute modification (HMAC-SHA256), paquet « examen » sans aucune bonne réponse, copies d'examen chiffrées |
 | `crates/qcm-pdf` | Sujet PDF à remplir (en-tête avec logo, champs Nom / Prénom / Date, boutons et cases à cocher), corrigé, lecture d'un sujet rempli pour le noter |
 | `crates/qcm-interface` | Objets JSON communs aux deux logiciels |
 | `apps/concepteur` | Logiciel Concepteur : interface Svelte (`src/`) et commandes Rust (`src-tauri/`) |
@@ -40,21 +40,19 @@ npm run tauri build
 
 Au premier lancement, le Concepteur crée une base vide `banque-qcm.db` dans le dossier de données de l'utilisateur. Les boutons « Ouvrir une base… » et « Nouvelle base… » permettent d'en choisir une autre ; la dernière base ouverte est rouverte au démarrage suivant.
 
-## Clés de l'organisation et paquets
+## Paquets protégés par mot de passe
 
-L'onglet « Paquet candidat » du Concepteur crée les clés de l'organisation (une seule fois), exporte les paquets chiffrés et vérifie un paquet comme le ferait le logiciel Candidat.
+L'onglet « Paquet candidat » du Concepteur exporte les paquets chiffrés et vérifie un paquet comme le ferait le logiciel Candidat.
 
-- **Les clés secrètes** restent dans la base du Concepteur. « Sauvegarder les clés… » en fait une copie à ranger en lieu sûr : sans elle, une base perdue oblige à réinstaller tous les postes candidats.
-- **« Clés pour le logiciel Candidat… »** écrit `cles-candidat.txt` : la clé de vérification et la clé de distribution, à intégrer au logiciel Candidat lors de sa fabrication. Ce fichier ne permet pas de fabriquer un paquet.
+1. Le concepteur choisit un **mot de passe** (8 caractères au moins) en exportant le paquet.
+2. Le formateur installe le logiciel Candidat (installeur unique, le même pour tous), puis le paquet : « Installer un paquet… », et il saisit le mot de passe une fois sur chaque poste. Les candidats ne le connaissent pas.
+3. Le mot de passe n'est pas conservé sur le poste : seule la clé qui en découle l'est, à côté du paquet (sous Windows dans `C:\ProgramData\QCM Candidat`, commun à tous les comptes).
+4. À la fin d'un examen, la copie est enregistrée chiffrée dans `Documents\Copies QCM` ; le formateur la corrige dans le Concepteur (« Corriger des copies… ») sans ressaisir le mot de passe, grâce au paquet d'examen enregistré dans la base.
 
-Ce que garantit le paquet : pris seul, il est illisible ; une modification d'un seul octet le fait refuser ; un paquet « examen » ne contient aucune bonne réponse. Limite assumée : une personne compétente qui désassemble le logiciel Candidat peut en extraire la clé de distribution et lire les énoncés d'un paquet « entraînement ». Pour une épreuve, utilisez un paquet « examen ».
+Un mot de passe oublié ne peut pas être retrouvé : il faut alors exporter un nouveau paquet.
 
-## Fabriquer le logiciel Candidat de votre organisation
+Ce que garantit le paquet : sans le mot de passe, il est illisible ; une modification d'un seul octet le fait refuser ; un paquet « examen » ne contient aucune bonne réponse. Limites assumées : quelqu'un qui connaît le mot de passe peut fabriquer un faux paquet ; une personne compétente qui a accès au poste peut, avec la clé conservée et ce code source, lire les énoncés d'un paquet installé, et les corrections d'un paquet « entraînement ». Pour une épreuve, utilisez un paquet « examen ».
 
-1. Dans le Concepteur, onglet « Paquet candidat » : « Clés pour le logiciel Candidat… » ; enregistrez le fichier sous `apps/candidat/src-tauri/cles-candidat.txt` (ou indiquez son chemin dans la variable `QCM_CLES_CANDIDAT`).
-2. Facultatif : exportez un paquet et placez-le sous `apps/candidat/src-tauri/paquet.qcmp` (ou `QCM_PAQUET`) pour qu'il soit installé avec le logiciel.
-3. `cd apps/candidat && npm run tauri build` (sous Windows) produit l'installeur `QCM Candidat_…_x64-setup.exe`.
+## Fabriquer le logiciel Candidat
 
-Ces deux fichiers sont ignorés par git. Sans fichier de clés, le Candidat est fabriqué avec des clés de démonstration et n'ouvrira aucun vrai paquet (c'est le cas des installeurs produits par GitHub Actions).
-
-Le candidat peut ensuite installer un paquet plus récent (bouton en bas de la fenêtre) : seul un paquet signé par votre organisation et de numéro supérieur ou égal est accepté. À la fin d'un examen, la copie est enregistrée chiffrée dans `Documents\Copies QCM` ; le formateur la corrige dans le Concepteur (« Corriger des copies… »).
+`cd apps/candidat && npm run tauri build` (sous Windows) produit l'installeur `QCM Candidat_…_x64-setup.exe`. Il ne contient aucun secret : celui que produit GitHub Actions convient à tout le monde.

@@ -1,15 +1,14 @@
 <script lang="ts">
-  // Paquet pour le logiciel Candidat : clés de l'organisation, export chiffré, vérification.
+  // Paquet pour le logiciel Candidat : export chiffré par mot de passe, vérification, copies.
   import { onMount, untrack } from "svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
-  import Confirmation from "@qcm/commun/Confirmation.svelte";
   import {
     api,
     enErreur,
     paquets,
     type CopieCorrigee,
     type Domaine,
-    type InfoCles,
+    type InfoExport,
     type LigneBilan,
     type LigneExport,
     type PaquetVerifie,
@@ -19,14 +18,16 @@
   let { domaines }: { domaines: Domaine[] } = $props();
 
   const FILTRE_PAQUET = [{ name: "Paquet de QCM", extensions: ["qcmp"] }];
-  const FILTRE_CLES = [{ name: "Clés", extensions: ["txt"] }];
 
-  let cles = $state<InfoCles | null>(null);
+  let info = $state<InfoExport | null>(null);
   let historique = $state<LigneExport[]>([]);
   let bilan = $state<LigneBilan[]>([]);
   let erreur = $state("");
   let message = $state("");
-  let confirmerImport = $state(false);
+  let motDePasse = $state("");
+  let confirmation = $state("");
+  let voir = $state(false);
+  let mdpVerif = $state("");
 
   let typePaquet = $state<TypePaquet>("entrainement");
   let titre = $state("");
@@ -58,8 +59,8 @@
 
   async function charger() {
     try {
-      [cles, historique, bilan] = await Promise.all([paquets.infoCles(), paquets.exports(), api.bilan()]);
-      if (!titre) titre = cles.titre;
+      [info, historique, bilan] = await Promise.all([paquets.infoExport(), paquets.exports(), api.bilan()]);
+      if (!titre) titre = info.titre;
     } catch (e) {
       erreur = enErreur(e).message;
     }
@@ -77,36 +78,19 @@
     }
   }
 
-  const creerCles = () => action(async () => {
-    await paquets.creerCles();
-    return "Clés créées. Pensez à en faire une sauvegarde.";
-  });
-
-  const sauvegarderCles = () => action(async () => {
-    const chemin = await save({ title: "Sauvegarder les clés de l'organisation", filters: FILTRE_CLES, defaultPath: "cles-organisation-SECRET.txt" });
-    if (!chemin) return;
-    await paquets.sauvegarderCles(chemin);
-    return "Sauvegarde écrite. Rangez ce fichier en lieu sûr : il permet de fabriquer des paquets en votre nom.";
-  });
-
-  const importerCles = () => action(async () => {
-    confirmerImport = false;
-    const chemin = await open({ title: "Importer les clés de l'organisation", filters: FILTRE_CLES, multiple: false });
-    if (typeof chemin !== "string") return;
-    const empreinte = await paquets.importerCles(chemin);
-    return `Clés importées (empreinte ${empreinte}).`;
-  });
-
-  const clesCandidat = () => action(async () => {
-    const chemin = await save({ title: "Clés pour le logiciel Candidat", filters: FILTRE_CLES, defaultPath: "cles-candidat.txt" });
-    if (!chemin) return;
-    await paquets.enregistrerClesCandidat(chemin);
-    return "Fichier écrit. Il sert à fabriquer le logiciel Candidat de votre organisation.";
-  });
+  const minimum = $derived(info?.mot_de_passe_min ?? 8);
+  const problemeMdp = $derived(
+    [...motDePasse].length < minimum
+      ? `Au moins ${minimum} caractères.`
+      : motDePasse !== confirmation
+        ? "Les deux saisies sont différentes."
+        : "",
+  );
 
   const exporter = () => action(async () => {
     verifie = null;
-    const version = cles?.prochaine_version ?? 1;
+    if (problemeMdp) throw new Error(problemeMdp);
+    const version = info?.prochaine_version ?? 1;
     let chemin = await save({ title: "Enregistrer le paquet", filters: FILTRE_PAQUET, defaultPath: `qcm-${typePaquet}-v${version}.qcmp` });
     if (!chemin) return;
     if (!chemin.toLowerCase().endsWith(".qcmp")) chemin += ".qcmp";
@@ -120,15 +104,18 @@
         duree_minutes: chrono ? minutes : null,
         afficher_corrige: !examen && afficherCorrige,
       },
+      mot_de_passe: motDePasse,
     });
-    return `Paquet n° ${ligne.version} enregistré : ${ligne.nb_questions} questions chiffrées.`;
+    motDePasse = confirmation = "";
+    return `Paquet n° ${ligne.version} enregistré : ${ligne.nb_questions} questions chiffrées. Notez bien son mot de passe : il sera demandé à l'installation sur chaque poste, et il ne peut pas être retrouvé.`;
   });
 
   const verifier = () => action(async () => {
     verifie = null;
     const chemin = await open({ title: "Vérifier un paquet", filters: FILTRE_PAQUET, multiple: false });
     if (typeof chemin !== "string") return;
-    verifie = await paquets.verifier(chemin);
+    verifie = await paquets.verifier(chemin, mdpVerif);
+    mdpVerif = "";
   });
 
   let copies = $state<CopieCorrigee[]>([]);
@@ -151,39 +138,14 @@
   {#if message}<p class="succes">{message}</p>{/if}
   {#if erreur}<p class="erreur">{erreur}</p>{/if}
 
-  <section class="carte">
-    <h2>Clés de l'organisation</h2>
-    {#if cles === null}
-      <p class="discret">…</p>
-    {:else if cles.empreinte === null}
-      <p>
-        Cette base n'a pas encore de clés. Elles chiffrent et signent les paquets : seul le logiciel Candidat de
-        votre organisation pourra les ouvrir, et il refusera tout paquet qui ne vient pas de vous.
-      </p>
-      <p class="discret">Si vous avez déjà des clés (autre poste Concepteur), importez-les plutôt que d'en créer de nouvelles.</p>
-      <div class="boutons">
-        <button class="principal" onclick={creerCles}>Créer les clés</button>
-        <button onclick={importerCles}>Importer des clés…</button>
-      </div>
-    {:else}
-      <p>Empreinte : <strong class="empreinte">{cles.empreinte}</strong></p>
-      <p class="discret">Le logiciel Candidat affiche la même empreinte : c'est ainsi qu'on vérifie qu'il appartient à votre organisation.</p>
-      <div class="boutons">
-        <button onclick={clesCandidat}>Clés pour le logiciel Candidat…</button>
-        <button onclick={sauvegarderCles}>Sauvegarder les clés…</button>
-        <button onclick={() => (confirmerImport = true)}>Importer des clés…</button>
-      </div>
-    {/if}
-  </section>
-
-  {#if cles?.empreinte}
+  {#if info}
     <section class="carte">
       <h2>Exporter un paquet</h2>
       <form onsubmit={(e) => { e.preventDefault(); exporter(); }}>
         <fieldset>
           <legend>Type</legend>
           <label class="choix"><input type="radio" bind:group={typePaquet} value="entrainement" /> Entraînement : le candidat peut voir s'il a juste</label>
-          <label class="choix"><input type="radio" bind:group={typePaquet} value="examen" /> Examen : aucune bonne réponse dans le paquet, les résultats sont scellés pour vous</label>
+          <label class="choix"><input type="radio" bind:group={typePaquet} value="examen" /> Examen : aucune bonne réponse dans le paquet, les copies sont chiffrées pour vous</label>
         </fieldset>
 
         <fieldset>
@@ -203,7 +165,7 @@
         <fieldset>
           <legend>Correction et chronomètre</legend>
           {#if examen}
-            <p class="discret">Examen : correction à la fin, sans corrigé ; le score est enregistré dans les résultats scellés.</p>
+            <p class="discret">Examen : correction à la fin, sans corrigé ; les réponses sont enregistrées dans une copie chiffrée.</p>
           {:else}
             <label class="choix"><input type="radio" bind:group={mode} value="immediate" /> Immédiate : juste ou faux après chaque question</label>
             <label class="choix"><input type="radio" bind:group={mode} value="fin" /> À la fin : résultat après la remise de la série</label>
@@ -215,10 +177,30 @@
           </label>
         </fieldset>
 
+        <fieldset>
+          <legend>Mot de passe</legend>
+          <p class="discret">
+            Il chiffre le paquet. Le formateur le saisit une fois sur chaque poste candidat, en installant le
+            paquet ; les candidats ne le connaissent pas. Il ne peut pas être retrouvé s'il est oublié.
+          </p>
+          <label>Mot de passe <input type={voir ? "text" : "password"} bind:value={motDePasse} autocomplete="new-password" class="moyen" /></label>
+          <label>Confirmation <input type={voir ? "text" : "password"} bind:value={confirmation} autocomplete="new-password" class="moyen" /></label>
+          <label class="choix"><input type="checkbox" bind:checked={voir} /> Afficher le mot de passe</label>
+          {#if motDePasse && problemeMdp}<p class="erreur-texte">{problemeMdp}</p>{/if}
+        </fieldset>
+
         <div class="boutons">
-          <button type="submit" class="principal" disabled={nombre === 0}>Exporter le paquet n° {cles.prochaine_version}…</button>
-          <button type="button" onclick={verifier}>Vérifier un paquet…</button>
+          <button type="submit" class="principal" disabled={nombre === 0 || problemeMdp !== ""}>Exporter le paquet n° {info.prochaine_version}…</button>
         </div>
+      </form>
+    </section>
+
+    <section class="carte">
+      <h2>Vérifier un paquet</h2>
+      <p class="discret">Ouvre un paquet comme le fera le logiciel Candidat, avec son mot de passe.</p>
+      <form class="ligne" onsubmit={(e) => { e.preventDefault(); verifier(); }}>
+        <label>Mot de passe <input type="password" bind:value={mdpVerif} autocomplete="off" class="moyen" /></label>
+        <button type="submit" disabled={mdpVerif === ""}>Choisir le paquet…</button>
       </form>
     </section>
   {/if}
@@ -227,7 +209,7 @@
     <section class="carte" bind:this={carteVerifie}>
       <h2>Paquet vérifié</h2>
       <p>
-        Signature valide, {pluriel(verifie.nb_questions, "question")} déchiffrable{verifie.nb_questions > 1 ? "s" : ""} par le logiciel Candidat.
+        Mot de passe correct, fichier intact, {pluriel(verifie.nb_questions, "question")} déchiffrable{verifie.nb_questions > 1 ? "s" : ""} par le logiciel Candidat.
         {#if !verifie.connu}<span class="erreur-texte">Ce paquet ne figure pas dans l'historique de cette base.</span>{/if}
       </p>
       <dl>
@@ -242,12 +224,12 @@
     </section>
   {/if}
 
-  {#if cles?.empreinte}
+  {#if info}
     <section class="carte">
       <h2>Copies d'examen</h2>
       <p class="discret">
-        À la fin d'un examen, le logiciel Candidat enregistre une copie chiffrée (fichier .qcmr) que seul ce
-        Concepteur peut lire. Rapportez ces fichiers (clé USB…) puis corrigez-les ici.
+        À la fin d'un examen, le logiciel Candidat enregistre une copie chiffrée (fichier .qcmr). Ce
+        Concepteur la lit grâce au paquet d'examen qu'il a exporté : pas besoin de ressaisir le mot de passe. Rapportez ces fichiers (clé USB…) puis corrigez-les ici.
       </p>
       <div class="boutons"><button onclick={corrigerCopies}>Corriger des copies…</button></div>
       {#if copies.length > 0}
@@ -298,16 +280,6 @@
     {/if}
   </section>
 </div>
-
-{#if confirmerImport}
-  <Confirmation
-    titre="Remplacer les clés ?"
-    message="Les clés actuelles seront remplacées. Les logiciels Candidat déjà installés avec les anciennes clés ne pourront plus ouvrir les nouveaux paquets. Faites d'abord une sauvegarde si vous n'en avez pas."
-    libelle="Choisir le fichier…"
-    onConfirmer={importerCles}
-    onAnnuler={() => (confirmerImport = false)}
-  />
-{/if}
 
 <style>
   .page {
@@ -361,6 +333,14 @@
   }
   .court {
     width: 76px;
+  }
+  .moyen {
+    width: 260px;
+  }
+  form.ligne {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
   }
   .domaines {
     display: flex;

@@ -2,9 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::cles::Identite;
-use crate::crypto::sceller;
-use crate::{Corrige, ErreurPaquet, PaquetOuvert};
+use crate::crypto::{chiffrer, dechiffrer, deriver, Chiffre};
+use crate::{CleSecrete, Corrige, ErreurPaquet, PaquetOuvert, USAGE_COPIES};
 
 const MAGIQUE_COPIE: &[u8; 4] = b"QCMR";
 
@@ -34,28 +33,62 @@ pub struct Copie {
     pub reponses: Vec<ReponseCopie>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct CopieChiffree {
+    id_paquet: [u8; 16],
+    chiffre: Chiffre,
+}
+
+fn cle_copies(cle: &CleSecrete, id_paquet: &[u8; 16]) -> zeroize::Zeroizing<[u8; 32]> {
+    deriver(cle.octets(), id_paquet, USAGE_COPIES)
+}
+
 impl Copie {
-    /// Scelle la copie pour le Concepteur qui a produit le paquet.
+    /// Chiffre la copie avec la clé du paquet : seul le Concepteur qui l'a produit (ou qui
+    /// connaît son mot de passe) peut la lire.
     pub fn sceller(&self, paquet: &PaquetOuvert) -> Vec<u8> {
         let clair =
             zeroize::Zeroizing::new(postcard::to_stdvec(self).expect("sérialisation en mémoire"));
+        let id_paquet = paquet.id();
+        let chiffre = chiffrer(&cle_copies(paquet.cle(), &id_paquet), &id_paquet, &clair);
         let mut fichier = MAGIQUE_COPIE.to_vec();
-        fichier.extend(sceller(&paquet.cle_resultats(), &clair));
+        fichier.extend(
+            postcard::to_stdvec(&CopieChiffree { id_paquet, chiffre })
+                .expect("sérialisation en mémoire"),
+        );
         fichier
+    }
+
+    /// Identifiant du paquet dont provient une copie, lisible sans clé, pour retrouver le
+    /// corrigé correspondant.
+    pub fn paquet_de(fichier: &[u8]) -> Result<[u8; 16], ErreurPaquet> {
+        Ok(lire(fichier)?.id_paquet)
+    }
+
+    /// Ouvre une copie d'examen avec le corrigé de son paquet.
+    pub fn ouvrir(fichier: &[u8], corrige: &Corrige) -> Result<Copie, ErreurPaquet> {
+        let enveloppe = lire(fichier)?;
+        if enveloppe.id_paquet != corrige.id_paquet {
+            return Err(ErreurPaquet::CorrigeIncorrect);
+        }
+        let cle = cle_copies(&corrige.cle_secrete(), &enveloppe.id_paquet);
+        let clair = zeroize::Zeroizing::new(
+            dechiffrer(&cle, &enveloppe.id_paquet, &enveloppe.chiffre)
+                .map_err(|_| ErreurPaquet::CopieEtrangere)?,
+        );
+        let copie: Copie = postcard::from_bytes(&clair).map_err(|_| ErreurPaquet::Illisible)?;
+        if copie.id_paquet != enveloppe.id_paquet {
+            return Err(ErreurPaquet::Altere);
+        }
+        Ok(copie)
     }
 }
 
-impl Identite {
-    /// Ouvre une copie d'examen scellée par un logiciel Candidat.
-    pub fn ouvrir_copie(&self, fichier: &[u8]) -> Result<Copie, ErreurPaquet> {
-        let corps = fichier
-            .strip_prefix(MAGIQUE_COPIE.as_slice())
-            .ok_or(ErreurPaquet::PasUneCopie)?;
-        let clair = self
-            .desceller(corps)
-            .map_err(|_| ErreurPaquet::CopieEtrangere)?;
-        postcard::from_bytes(&clair).map_err(|_| ErreurPaquet::Illisible)
-    }
+fn lire(fichier: &[u8]) -> Result<CopieChiffree, ErreurPaquet> {
+    let corps = fichier
+        .strip_prefix(MAGIQUE_COPIE.as_slice())
+        .ok_or(ErreurPaquet::PasUneCopie)?;
+    postcard::from_bytes(corps).map_err(|_| ErreurPaquet::PasUneCopie)
 }
 
 /// Résultat d'une copie corrigée : score « tout ou rien » et détail par question.
@@ -98,20 +131,14 @@ pub fn corriger(copie: &Copie, corrige: &Corrige) -> Result<ResultatCorrige, Err
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::{domaines, options, questions};
+    use crate::tests::{domaines, options, questions, MDP};
     use crate::{exporter, TypePaquet};
 
     #[test]
     fn une_copie_d_examen_fait_l_aller_retour_et_se_corrige() {
-        let identite = Identite::generer();
-        let export = exporter(
-            &questions(),
-            &domaines(),
-            &options(TypePaquet::Examen),
-            &identite,
-        )
-        .unwrap();
-        let paquet = PaquetOuvert::ouvrir(&export.fichier, &identite.cles_candidat()).unwrap();
+        let export =
+            exporter(&questions(), &domaines(), &options(TypePaquet::Examen), MDP).unwrap();
+        let paquet = PaquetOuvert::ouvrir(&export.fichier, MDP).unwrap();
         let bonnes_q0 = export.corrige.questions[0].1.clone();
         let copie = Copie {
             id_paquet: paquet.id(),
@@ -145,7 +172,8 @@ mod tests {
             "la copie est chiffrée"
         );
 
-        let lue = identite.ouvrir_copie(&fichier).unwrap();
+        assert_eq!(Copie::paquet_de(&fichier).unwrap(), paquet.id());
+        let lue = Copie::ouvrir(&fichier, &export.corrige).unwrap();
         assert_eq!(lue, copie);
         let resultat = corriger(&lue, &export.corrige).unwrap();
         assert_eq!(resultat.total, 3);
@@ -153,22 +181,19 @@ mod tests {
         assert!(!resultat.details[2].1, "sans réponse : faux");
         assert_eq!(resultat.details[0].0, 1);
 
+        let mut faux = export.corrige.clone();
+        faux.cle = [1u8; 32];
         assert_eq!(
-            Identite::generer().ouvrir_copie(&fichier).err(),
+            Copie::ouvrir(&fichier, &faux).err(),
             Some(ErreurPaquet::CopieEtrangere)
         );
         assert_eq!(
-            identite.ouvrir_copie(b"bonjour").err(),
+            Copie::ouvrir(b"bonjour", &export.corrige).err(),
             Some(ErreurPaquet::PasUneCopie)
         );
-        let autre = exporter(
-            &questions(),
-            &domaines(),
-            &options(TypePaquet::Examen),
-            &identite,
-        )
-        .unwrap()
-        .corrige;
+        let autre = exporter(&questions(), &domaines(), &options(TypePaquet::Examen), MDP)
+            .unwrap()
+            .corrige;
         assert_eq!(
             corriger(&lue, &autre).err(),
             Some(ErreurPaquet::CorrigeIncorrect)
