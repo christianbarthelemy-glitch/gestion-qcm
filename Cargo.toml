@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/qcm-core", "apps/concepteur/src-tauri"]
+members = ["crates/qcm-core", "crates/qcm-paquet", "apps/concepteur/src-tauri"]
 
 [workspace.package]
 edition = "2021"

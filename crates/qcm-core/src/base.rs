@@ -92,6 +92,17 @@ pub struct LigneBilan {
     pub nombre: usize,
 }
 
+/// Un paquet produit pour les candidats, tel que l'historique le retient.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LigneExport {
+    pub id: i64,
+    pub version: u32,
+    pub type_paquet: String,
+    pub cree_le: String,
+    pub nb_questions: usize,
+    pub empreinte: String,
+}
+
 /// Une ligne de la liste des questions du Concepteur.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResumeQuestion {
@@ -556,6 +567,67 @@ impl Base {
                 Ok(question)
             })
             .collect()
+    }
+
+    // ---------------------------------------------------------------- exports
+
+    /// Date et heure locales, au format « AAAA-MM-JJ HH:MM ».
+    pub fn horodatage(&self) -> Resultat<String> {
+        Ok(self.conn.query_row(
+            "SELECT strftime('%Y-%m-%d %H:%M', 'now', 'localtime')",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Numéro du prochain paquet : un de plus que le dernier exporté.
+    pub fn prochaine_version(&self) -> Resultat<u32> {
+        let derniere: Option<i64> =
+            self.conn
+                .query_row("SELECT MAX(version) FROM export", [], |r| r.get(0))?;
+        Ok(derniere.map_or(1, |v| v as u32 + 1))
+    }
+
+    /// Retient un paquet produit. `type_paquet` vaut « entrainement » ou « examen ».
+    pub fn enregistrer_export(
+        &self,
+        version: u32,
+        type_paquet: &str,
+        cree_le: &str,
+        nb_questions: usize,
+        empreinte: &str,
+    ) -> Resultat<i64> {
+        self.conn.execute(
+            "INSERT INTO export (version, type_paquet, cree_le, nb_questions, empreinte)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                version,
+                type_paquet,
+                cree_le,
+                nb_questions as i64,
+                empreinte
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Les paquets produits, du plus récent au plus ancien.
+    pub fn exports(&self) -> Resultat<Vec<LigneExport>> {
+        let mut req = self.conn.prepare(
+            "SELECT id, version, type_paquet, cree_le, nb_questions, empreinte
+             FROM export ORDER BY version DESC, id DESC",
+        )?;
+        let lignes = req.query_map([], |r| {
+            Ok(LigneExport {
+                id: r.get(0)?,
+                version: r.get(1)?,
+                type_paquet: r.get(2)?,
+                cree_le: r.get(3)?,
+                nb_questions: r.get::<_, i64>(4)? as usize,
+                empreinte: r.get(5)?,
+            })
+        })?;
+        Ok(lignes.collect::<Result<_, _>>()?)
     }
 
     // -------------------------------------------------------------- paramètres

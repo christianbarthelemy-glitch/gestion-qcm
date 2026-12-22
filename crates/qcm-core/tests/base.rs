@@ -320,3 +320,25 @@ fn la_base_persiste_dans_un_fichier() {
     drop(base);
     std::fs::remove_dir_all(&dossier).unwrap();
 }
+
+#[test]
+fn historique_des_exports() {
+    let base = Base::en_memoire().unwrap();
+    assert_eq!(base.prochaine_version().unwrap(), 1);
+    assert!(base.exports().unwrap().is_empty());
+    let maintenant = base.horodatage().unwrap();
+    assert_eq!(maintenant.len(), 16, "{maintenant}");
+    base.enregistrer_export(1, "entrainement", &maintenant, 12, "aa")
+        .unwrap();
+    base.enregistrer_export(2, "examen", &maintenant, 20, "bb")
+        .unwrap();
+    assert_eq!(base.prochaine_version().unwrap(), 3);
+    let exports = base.exports().unwrap();
+    assert_eq!(exports.len(), 2);
+    assert_eq!(exports[0].version, 2);
+    assert_eq!(exports[0].type_paquet, "examen");
+    assert_eq!(exports[1].nb_questions, 12);
+    assert!(base
+        .enregistrer_export(3, "autre", &maintenant, 1, "cc")
+        .is_err());
+}

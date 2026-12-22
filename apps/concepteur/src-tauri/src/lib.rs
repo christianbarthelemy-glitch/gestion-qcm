@@ -1,6 +1,7 @@
 //! Logiciel Concepteur : commandes appelées par l'interface.
 
 mod dto;
+mod paquet;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -299,6 +300,14 @@ pub fn run() {
             effacer_reponse,
             terminer_test,
             abandonner_test,
+            paquet::info_cles,
+            paquet::creer_cles,
+            paquet::sauvegarder_cles,
+            paquet::importer_cles,
+            paquet::enregistrer_cles_candidat,
+            paquet::exporter_paquet,
+            paquet::exports,
+            paquet::verifier_paquet,
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer le Concepteur");

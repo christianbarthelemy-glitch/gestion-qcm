@@ -327,6 +327,19 @@ pub struct ReglagesDto {
     pub afficher_corrige: bool,
 }
 
+impl ReglagesDto {
+    pub fn depuis(r: &Reglages) -> Self {
+        ReglagesDto {
+            mode: match r.mode {
+                ModeCorrection::Immediate => ModeDto::Immediate,
+                ModeCorrection::AlaFin => ModeDto::Fin,
+            },
+            duree_minutes: r.duree.map(|d| (d.as_secs() / 60) as u32),
+            afficher_corrige: r.afficher_corrige,
+        }
+    }
+}
+
 impl From<ReglagesDto> for Reglages {
     fn from(r: ReglagesDto) -> Self {
         Reglages {

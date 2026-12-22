@@ -14,7 +14,7 @@ pub mod score;
 pub mod tirage;
 pub mod validation;
 
-pub use base::{Base, FiltreQuestions, LigneBilan, ResumeQuestion};
+pub use base::{Base, FiltreQuestions, LigneBilan, LigneExport, ResumeQuestion};
 pub use modele::{Domaine, FormatImage, Image, Question, Reponse, TypeQuestion};
 pub use passation::{
     Bilan, Correction, ErreurPassation, ModeCorrection, Passation, PropositionCandidat,

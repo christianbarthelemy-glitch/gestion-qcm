@@ -162,3 +162,55 @@ export const passation = {
   terminer: () => invoke<BilanSerie>("terminer_test"),
   abandonner: () => invoke<void>("abandonner_test"),
 };
+
+// --------------------------------------------- clés et paquets pour le Candidat
+
+export type TypePaquet = "entrainement" | "examen";
+
+export interface InfoCles {
+  /** Empreinte de la clé de signature ; `null` : pas encore de clés. */
+  empreinte: string | null;
+  titre: string;
+  prochaine_version: number;
+}
+
+export interface DemandeExport {
+  chemin: string;
+  type_paquet: TypePaquet;
+  titre: string;
+  /** Domaines à inclure ; vide : tous. */
+  domaines: number[];
+  reglages: Reglages;
+}
+
+export interface LigneExport {
+  version: number;
+  type_paquet: string;
+  cree_le: string;
+  nb_questions: number;
+  empreinte: string;
+}
+
+export interface PaquetVerifie {
+  type_paquet: TypePaquet;
+  version: number;
+  titre: string;
+  cree_le: string;
+  nb_questions: number;
+  domaines: { nom: string; questions: number }[];
+  reglages: Reglages;
+  empreinte: string;
+  connu: boolean;
+}
+
+export const paquets = {
+  infoCles: () => invoke<InfoCles>("info_cles"),
+  creerCles: () => invoke<string>("creer_cles"),
+  sauvegarderCles: (chemin: string) => invoke<void>("sauvegarder_cles", { chemin }),
+  importerCles: (chemin: string) => invoke<string>("importer_cles", { chemin }),
+  enregistrerClesCandidat: (chemin: string) =>
+    invoke<void>("enregistrer_cles_candidat", { chemin }),
+  exporter: (demande: DemandeExport) => invoke<LigneExport>("exporter_paquet", { demande }),
+  exports: () => invoke<LigneExport[]>("exports"),
+  verifier: (chemin: string) => invoke<PaquetVerifie>("verifier_paquet", { chemin }),
+};
