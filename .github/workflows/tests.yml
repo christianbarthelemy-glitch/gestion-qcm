@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -93,12 +93,7 @@ jobs:
   # Brouillon de release (jamais publié automatiquement) : les installeurs en
   # téléchargement direct. La publication se fait à la main sur GitHub.
   brouillon-release:
-    # Les tests macOS ne bloquent pas la release quand GitHub n'a pas de machine macOS libre
-    # (job annulé) : aucun installeur macOS n'est livré. Un test en échec la bloque toujours.
-    if: >-
-      always() && github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'v0.2')
-      && (needs.tests.result == 'success' || needs.tests.result == 'cancelled')
-      && needs.installeurs-windows.result == 'success' && needs.installeurs-linux.result == 'success'
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'v0.2')
     needs: [tests, installeurs-windows, installeurs-linux]
     runs-on: ubuntu-latest
     permissions:
