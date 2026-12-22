@@ -36,6 +36,8 @@ jobs:
 
   installeurs-windows:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -47,7 +49,7 @@ jobs:
       - name: Installeur du Concepteur
         working-directory: apps/concepteur
         run: npm run tauri build
-      - name: Installeur du Candidat (clés de démonstration)
+      - name: Installeur du Candidat
         working-directory: apps/candidat
         run: npm run tauri build
       - uses: actions/upload-artifact@v4
@@ -56,3 +58,23 @@ jobs:
           path: |
             target/release/bundle/nsis/*.exe
           if-no-files-found: error
+      # Brouillon de release (jamais publié automatiquement) : les installeurs en
+      # téléchargement direct. La publication se fait à la main sur GitHub.
+      - name: Brouillon de release
+        if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'mot-de-passe')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(node -p "require('./apps/candidat/src-tauri/tauri.conf.json').version")"
+          etat=$(gh release view "$version" --json isDraft --jq .isDraft 2>/dev/null || echo absente)
+          if [ "$etat" = "false" ]; then
+            echo "La release $version est déjà publiée : rien à faire."
+            exit 0
+          fi
+          if [ "$etat" = "true" ]; then
+            gh release delete "$version" --yes
+          fi
+          gh release create "$version" --draft --target "$GITHUB_SHA" \
+            --title "QCM $version" --notes-file .github/release-notes.md \
+            target/release/bundle/nsis/*.exe
