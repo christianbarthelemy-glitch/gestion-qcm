@@ -1,4 +1,4 @@
-## Installeurs Windows (10 et 11)
+## Windows (10 et 11)
 
 | Fichier | Pour qui |
 |---|---|
@@ -6,6 +6,16 @@
 | `QCM Candidat_0.1.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
 
 Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléchargement pendant l'installation.
+
+## Linux
+
+| Fichier | Distributions |
+|---|---|
+| `…_amd64.deb` | Ubuntu 22.04 et plus récent, Debian 12, Linux Mint 21 et plus récent : double-cliquez, puis « Installer » |
+| `….x86_64.rpm` | Fedora, openSUSE : double-cliquez, puis « Installer » |
+| `…_amd64.AppImage` | Toutes les autres : clic droit, « Propriétés », cochez « Autoriser l'exécution comme un programme », puis double-cliquez |
+
+Chaque fichier existe pour le Concepteur et pour le Candidat. Après l'installation, « QCM Concepteur » et « QCM Candidat » apparaissent dans le menu des applications.
 
 ## Ce que contient cette version
 
