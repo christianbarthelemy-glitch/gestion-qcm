@@ -104,7 +104,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -la installeurs
+          # Les artefacts Linux gardent leurs sous-dossiers (deb, rpm, appimage).
+          mapfile -t fichiers < <(find installeurs -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) | sort)
+          printf '%s\n' "${fichiers[@]}"
           version="v$(node -p "require('./apps/candidat/src-tauri/tauri.conf.json').version")"
           etat=$(gh release view "$version" --json isDraft --jq .isDraft 2>/dev/null || echo absente)
           if [ "$etat" = "false" ]; then
@@ -116,4 +118,4 @@ jobs:
           fi
           gh release create "$version" --draft --target "$GITHUB_SHA" \
             --title "QCM $version" --notes-file .github/release-notes.md \
-            installeurs/*
+            "${fichiers[@]}"
