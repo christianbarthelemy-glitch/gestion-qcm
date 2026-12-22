@@ -28,3 +28,5 @@ Chaque fichier existe pour le Concepteur et pour le Candidat. Après l'installat
 - Sous Windows, installation « pour moi » (sans compte administrateur) ou « pour tous les utilisateurs ».
 
 Les installeurs ne sont pas signés numériquement : Windows peut afficher « Windows a protégé votre ordinateur ». Cliquez sur « Informations complémentaires » puis « Exécuter quand même ».
+
+Pas d'installeur macOS dans cette version.
