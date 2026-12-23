@@ -130,6 +130,10 @@ pub struct ResumeDto {
     pub nb_images: usize,
     /// Nom du fichier de la base qui contient la question.
     pub base: String,
+    /// Numéro de cette base.
+    pub base_uid: i64,
+    /// Textes des propositions, pour la recherche.
+    pub propositions: Vec<String>,
 }
 
 impl From<ResumeQuestion> for ResumeDto {
@@ -145,6 +149,8 @@ impl From<ResumeQuestion> for ResumeDto {
             nb_reponses: r.nb_reponses,
             nb_images: r.nb_images,
             base: String::new(),
+            base_uid: 0,
+            propositions: Vec::new(),
         }
     }
 }

@@ -38,6 +38,32 @@ Indentez avec des espaces (une tabulation compte pour 4 espaces). Dans les PDF, 
 
 Une question désactivée reste dans la base mais n'est plus jamais tirée ni exportée. Quand plusieurs bases sont ouvertes, une étiquette sous l'énoncé indique d'où vient chaque question.
 
+## Retrouver des questions
+
+Au-dessus de la liste, les filtres se combinent entre eux : seules les questions qui les respectent tous sont affichées.
+
+- **Domaine** : le même choix que dans la colonne de gauche.
+- **Base** : visible quand plusieurs bases sont ouvertes.
+- **Niveau** : cliquez sur un ou plusieurs niveaux, ou sur « Tous ».
+- **Contient** : les mots clés à trouver.
+- **Ne contient pas** : les mots clés interdits. Une question qui correspond est masquée.
+- **Chercher dans** : l'énoncé et les propositions, l'énoncé seulement ou les propositions seulement.
+
+Les deux champs de mots clés s'écrivent de la même façon :
+
+| Vous tapez | Questions trouvées |
+|---|---|
+| `boucle while` ou `boucle ET while` | celles qui contiennent « boucle » **et** « while », dans n'importe quel ordre |
+| `boucle \| tableau` ou `boucle OU tableau` | celles qui contiennent « boucle » **ou** « tableau » |
+| `"boucle while"` | celles qui contiennent exactement l'expression « boucle while » |
+| `boucle while \| "pour chaque"` | celles qui contiennent « boucle » et « while », ou bien « pour chaque » |
+
+Le ET passe avant le OU. ET et OU s'écrivent en majuscules. La ligne sous les champs montre comment la recherche a été comprise. Les majuscules et les accents ne comptent pas, et un mot clé est aussi trouvé à l'intérieur d'un mot plus long : `table` trouve « tableau ». Le signe `|` peut être remplacé par `;`, `,` ou `/` dans les réglages ; entre guillemets, il n'a pas de sens particulier.
+
+Les filtres restent en place quand vous ouvrez une question. Ils ne changent que l'affichage : les tirages, les PDF et les paquets n'en tiennent pas compte. « Effacer les filtres » réaffiche tout.
+
+## Bilan
+
 L'onglet **Bilan** compte les questions actives par domaine et par niveau, toutes bases ouvertes réunies.
 
 ## Séries de questions
@@ -71,6 +97,7 @@ L'onglet **Paquet candidat** exporte les questions actives de toutes les bases o
 - **Base de travail** : en ouvrir une autre, en créer une, ou la déplacer dans un autre dossier.
 - **En-tête des sujets PDF** : organisme, titre, consignes et logo.
 - **Dossiers par défaut** pour les PDF, les bases et les paquets.
+- **Recherche de questions** : le signe qui veut dire « OU » entre deux mots clés.
 - **Fusionner des bases** dans une nouvelle : les doublons exacts sont écartés, les questions de même énoncé mais différentes sont signalées « à vérifier ».
 - **Diviser la base de travail** : une nouvelle base par domaine, ou une base avec une sélection de domaines et de niveaux.
 

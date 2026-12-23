@@ -1,7 +1,8 @@
-// Dossiers proposés par défaut dans les fenêtres « Ouvrir » et « Enregistrer » (Réglages).
+// Réglages retenus pour ce poste : dossiers proposés par défaut dans les fenêtres « Ouvrir »
+// et « Enregistrer », séparateur des mots clés.
 import { reglages, type ReglagesPoste } from "./api";
 
-export const dossiers = $state<ReglagesPoste>({ dossier_pdf: null, dossier_bases: null, dossier_paquets: null });
+export const dossiers = $state<ReglagesPoste>({ dossier_pdf: null, dossier_bases: null, dossier_paquets: null, separateur_recherche: null });
 
 export async function chargerDossiers() {
   try {

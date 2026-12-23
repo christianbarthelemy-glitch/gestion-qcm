@@ -1,6 +1,6 @@
 [package]
 name = "qcm-concepteur"
-version = "0.2.0"
+version = "0.3.0"
 description = "Logiciel Concepteur : gestion des questions de QCM"
 edition.workspace = true
 license.workspace = true

@@ -63,6 +63,10 @@ fn cycle_complet_d_une_question_avec_images() {
         (id, 3, 2)
     );
     assert!(resume.active);
+    assert_eq!(
+        base.textes_propositions().unwrap()[&id],
+        ["HTTP", "DNS (requête standard)", "SMTP"]
+    );
     let lue = base.question(id).unwrap();
     assert_eq!(lue.id, Some(id));
     assert_eq!(lue.enonce, question.enonce);

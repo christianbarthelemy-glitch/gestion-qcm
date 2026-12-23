@@ -5,6 +5,7 @@
   import { open, save } from "@tauri-apps/plugin-dialog";
   import Images from "./Images.svelte";
   import { dossiers, proposer } from "./dossiers.svelte";
+  import { SEPARATEUR_DEFAUT, SEPARATEURS } from "./recherche";
   import {
     enErreur,
     pdf,
@@ -97,14 +98,15 @@
 
   // ------------------------------------------------------------ dossiers
 
-  const LIBELLES: Record<keyof ReglagesPoste, string> = {
+  type CleDossier = Exclude<keyof ReglagesPoste, "separateur_recherche">;
+  const LIBELLES: Record<CleDossier, string> = {
     dossier_pdf: "Sujets PDF",
     dossier_bases: "Bases de questions",
     dossier_paquets: "Paquets et copies d'examen",
   };
-  const CLES = Object.keys(LIBELLES) as (keyof ReglagesPoste)[];
+  const CLES = Object.keys(LIBELLES) as CleDossier[];
 
-  const choisirDossier = (cle: keyof ReglagesPoste) =>
+  const choisirDossier = (cle: CleDossier) =>
     action(async () => {
       const choix = await open({ title: LIBELLES[cle], directory: true, defaultPath: dossiers[cle] ?? undefined });
       if (typeof choix !== "string") return;
@@ -113,10 +115,21 @@
       return `Dossier « ${LIBELLES[cle]} » enregistré.`;
     });
 
-  const oublierDossier = (cle: keyof ReglagesPoste) =>
+  const oublierDossier = (cle: CleDossier) =>
     action(async () => {
       await reglages.enregistrer({ ...dossiers, [cle]: null });
       dossiers[cle] = null;
+    });
+
+  // ------------------------------------------------------------ recherche
+
+  let separateur = $state(dossiers.separateur_recherche ?? SEPARATEUR_DEFAUT);
+
+  const enregistrerSeparateur = () =>
+    action(async () => {
+      await reglages.enregistrer({ ...dossiers, separateur_recherche: separateur });
+      dossiers.separateur_recherche = separateur;
+      return `Séparateur des mots clés enregistré : « ${separateur} ».`;
     });
 
   // ------------------------------------------------------------ base
@@ -232,6 +245,17 @@
         {/each}
       </tbody>
     </table>
+  </section>
+
+  <section class="carte">
+    <h2>Recherche de questions</h2>
+    <label>
+      Signe qui veut dire « OU » entre deux mots clés
+      <select bind:value={separateur} onchange={enregistrerSeparateur}>
+        {#each SEPARATEURS as s (s)}<option value={s}>{s}</option>{/each}
+      </select>
+    </label>
+    <p class="discret">Exemple : <code>boucle {separateur} tableau</code> affiche les questions qui contiennent « boucle » ou « tableau ».</p>
   </section>
 
   <section class="carte">

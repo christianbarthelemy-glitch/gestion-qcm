@@ -1,5 +1,6 @@
 //! La base SQLite du Concepteur : un seul fichier, en clair sur son poste.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use rand::seq::SliceRandom;
@@ -539,6 +540,19 @@ impl Base {
             )?
             .collect::<Result<_, _>>()?;
         Ok(resumes)
+    }
+
+    /// Textes des propositions de chaque question, dans leur ordre.
+    pub fn textes_propositions(&self) -> Resultat<HashMap<i64, Vec<String>>> {
+        let mut req = self
+            .conn
+            .prepare("SELECT question_id, texte FROM reponse ORDER BY question_id, ordre")?;
+        let mut lignes = req.query([])?;
+        let mut textes: HashMap<i64, Vec<String>> = HashMap::new();
+        while let Some(l) = lignes.next()? {
+            textes.entry(l.get(0)?).or_default().push(l.get(1)?);
+        }
+        Ok(textes)
     }
 
     /// Nombre de questions actives qu'un candidat peut obtenir avec ce domaine, ces niveaux

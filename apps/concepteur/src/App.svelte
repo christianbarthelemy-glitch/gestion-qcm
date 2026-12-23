@@ -178,7 +178,8 @@
           {resumes}
           {domaines}
           {domaineChoisi}
-          plusieursBases={bases.length > 1}
+          {bases}
+          onDomaine={(id) => (domaineChoisi = id)}
           onNouvelle={() => (edition = null)}
           onModifier={(id) => (edition = id)}
           onModifie={recharger}

@@ -1,20 +1,18 @@
-## Nouveautés de la version 0.2.0
+## Nouveautés de la version 0.3.0
 
-- **Aide intégrée** : le bouton en forme de bouée, en haut à droite du Concepteur et du Candidat, ouvre le guide d'utilisation et indique le numéro de version.
-- **Plusieurs bases ouvertes à la fois** dans le Concepteur, gérées en haut à gauche de l'onglet « Questions » : ouvrir (plusieurs d'un coup), créer, fermer, choisir la base de travail (★). Les domaines de même nom sont réunis.
-- **Les tirages utilisent toutes les bases ouvertes** : « Tester comme un candidat », sujets PDF et paquets candidat. Une question présente dans plusieurs bases n'est tirée qu'une fois.
-- **Sujets PDF** : les questions sont d'abord tirées, puis réordonnées par glisser-déposer (ou avec les flèches) avant la création du sujet.
+- **Filtres de la liste des questions** dans le Concepteur : par domaine, par base et par niveau (un ou plusieurs), à combiner librement.
+- **Recherche par mots clés** dans l'énoncé, les propositions ou les deux : un espace veut dire ET, `|` veut dire OU, et les guillemets cherchent une expression exacte. Exemple : `boucle while | "pour chaque"`.
+- **Mots clés interdits** : un second champ, écrit de la même façon, masque les questions qui les contiennent.
+- **Réglage** : le signe `|` peut être remplacé par `;`, `,` ou `/`.
 
-- **Textes sur plusieurs lignes et code** : énoncés, propositions et explications peuvent tenir sur plusieurs lignes. Un paragraphe de plusieurs lignes (séparé de la phrase par une ligne vide) ou qui commence par une espace s'affiche en police à chasse fixe avec son indentation, à l'écran comme dans les PDF.
-
-Les bases de questions et les paquets de la version 0.1 restent compatibles.
+Les bases de questions et les paquets de la version 0.2 restent compatibles.
 
 ## Windows (10 et 11)
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM Concepteur_0.2.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
-| `QCM Candidat_0.2.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
+| `QCM Concepteur_0.3.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
+| `QCM Candidat_0.3.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
 
 Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléchargement pendant l'installation.
 

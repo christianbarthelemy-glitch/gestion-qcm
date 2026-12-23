@@ -27,6 +27,9 @@ Prérequis : [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 22, et sou
 # Tests du cœur et des commandes
 cargo test
 
+# Tests de la recherche par mots clés (après npm install)
+npm test --workspaces --if-present
+
 # Dépendances des interfaces (à la racine du dépôt)
 npm install
 
@@ -55,6 +58,7 @@ La roue dentée en haut à droite ouvre les réglages :
 - **Base de travail** : ouvrir une autre base, en créer une, ou déplacer la base de travail dans un autre dossier ;
 - **En-tête des sujets PDF** : organisme, titre, consignes et logo, enregistrés dans la base ;
 - **Dossiers par défaut** pour les PDF, les bases et les paquets, retenus pour l'ordinateur (`reglages.json` dans le dossier de configuration) ;
+- **Recherche de questions** : signe qui relie les mots clés par OU (`|` par défaut), retenu pour l'ordinateur ;
 - **Fusionner des bases** dans une nouvelle : les domaines de même nom sont regroupés, une question identique (même domaine, même énoncé, mêmes propositions) n'est reprise qu'une fois, et une question de même énoncé mais différente est gardée et signalée « à vérifier » ;
 - **Diviser la base de travail** : une nouvelle base par domaine, ou une base avec une sélection de domaines et de niveaux.
 

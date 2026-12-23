@@ -298,14 +298,17 @@ fn resumes(etat: State<'_, Etat>, filtre: FiltreDto) -> Reponse<Vec<ResumeDto>> 
                 actives_seulement: filtre.actives_seulement,
                 type_question: None,
             };
+            let mut propositions = o.base.textes_propositions()?;
             for r in o.base.resumes(&f)? {
                 let mut dto = ResumeDto::from(r);
+                dto.propositions = propositions.remove(&dto.id).unwrap_or_default();
                 dto.domaine_id = carte
                     .get(&(rang, dto.domaine_id))
                     .copied()
                     .unwrap_or(dto.domaine_id);
                 dto.id = global(o.uid, dto.id);
                 dto.base = nom_fichier(&o.chemin);
+                dto.base_uid = o.uid;
                 liste.push(dto);
             }
         }

@@ -21,6 +21,8 @@ pub struct ReglagesPoste {
     pub dossier_bases: Option<String>,
     /// Dossier proposé pour les paquets et les copies d'examen.
     pub dossier_paquets: Option<String>,
+    /// Signe qui relie par OU les mots clés d'une recherche (« | » par défaut).
+    pub separateur_recherche: Option<String>,
 }
 
 fn fichier_reglages(app: &AppHandle) -> Reponse<PathBuf> {

@@ -52,6 +52,10 @@ export interface Resume {
   nb_images: number;
   /** Fichier de la base qui contient la question. */
   base: string;
+  /** Numéro de cette base. */
+  base_uid: number;
+  /** Textes des propositions, pour la recherche. */
+  propositions: string[];
 }
 
 export interface Filtre {
@@ -215,6 +219,8 @@ export interface ReglagesPoste {
   dossier_pdf: string | null;
   dossier_bases: string | null;
   dossier_paquets: string | null;
+  /** Signe qui relie par OU les mots clés d'une recherche ; `null` : celui par défaut. */
+  separateur_recherche: string | null;
 }
 
 export interface QuestionSignalee {
