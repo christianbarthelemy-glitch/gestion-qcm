@@ -20,6 +20,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Moins de téléchargements : Maven Central refuse parfois les rafales (erreur 429).
+          cache: gradle
       - run: npm ci
       # La clé n'est jamais dans le dépôt : elle vient des secrets GitHub, s'ils existent.
       - name: Clé de signature
@@ -100,6 +102,8 @@ jobs:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
+          cores: 4
+          ram-size: 4096M
           profile: ${{ matrix.profil }}
           script: python apps/candidat/essais/android.py essai.apk captures
       - uses: actions/upload-artifact@v4

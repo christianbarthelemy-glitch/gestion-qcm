@@ -32,6 +32,14 @@ def outil(*args):
     return subprocess.run(commande, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def ecarter_alerte_systeme():
+    """Un émulateur lent signale parfois que son propre écran d'accueil ne répond pas."""
+    alerte = d(textContains="isn't responding")
+    if alerte.exists:
+        assert "QCM" not in alerte.get_text(), "le Candidat ne répond plus"
+        d(text="Wait").click_exists(timeout=2)
+
+
 def trouver(texte, delai=20):
     """Premier élément visible dont le texte ou la description contient `texte`."""
     fin = time.time() + delai
@@ -40,6 +48,7 @@ def trouver(texte, delai=20):
             element = d(**{critere: texte})
             if element.exists:
                 return element
+        ecarter_alerte_systeme()
         time.sleep(0.5)
     raise AssertionError(f"« {texte} » n'est pas à l'écran")
 
@@ -201,8 +210,6 @@ adb("shell", "rm -rf '/sdcard/Documents/Copies QCM'")
 for paquet in ("entrainement", "examen"):
     adb("push", f"/tmp/essai/{paquet}.qcmp", "/sdcard/Download/")
 adb("shell", "svc wifi disable; svc data disable")
-# Un émulateur lent peut signaler que son écran d'accueil ne répond pas, par-dessus l'essai.
-adb("shell", "settings put global hide_error_dialogs 1")
 adb("logcat", "-c")
 d = u2.connect()
 d.settings["wait_timeout"] = 20
