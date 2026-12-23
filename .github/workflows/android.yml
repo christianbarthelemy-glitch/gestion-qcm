@@ -100,6 +100,8 @@ jobs:
           api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
+          cores: 4
+          ram-size: 4096M
           profile: ${{ matrix.profil }}
           script: python apps/candidat/essais/android.py essai.apk captures
       - uses: actions/upload-artifact@v4
