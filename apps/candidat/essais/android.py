@@ -93,12 +93,16 @@ def valider_mot_de_passe(mot_de_passe):
 
 def installer(bouton, fichier, mot_de_passe):
     toucher(bouton)
-    if not d(textContains=fichier).wait(timeout=5):
+    # Le sélecteur s'ouvre sur les fichiers récents, parfois encore vides : on passe alors par
+    # « Downloads », sans l'exiger, car la liste peut se remplir entre-temps.
+    for _ in range(6):
+        if d(textContains=fichier).wait(timeout=5):
+            break
+        ecarter_alerte_systeme()
         # Sur une tablette, la liste des emplacements est déjà affichée.
-        if d(description="Show roots").exists:
-            d(description="Show roots").click()
-            time.sleep(1.5)
-        toucher("Downloads")
+        if not d(text="Downloads").exists:
+            d(description="Show roots").click_exists(timeout=1)
+        d(text="Downloads").click_exists(timeout=3)
     # La liste se réorganise pendant son chargement : un toucher peut tomber à côté.
     toucher(fichier)
     for _ in range(5):
