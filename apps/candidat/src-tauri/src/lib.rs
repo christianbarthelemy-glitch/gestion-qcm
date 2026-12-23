@@ -4,6 +4,9 @@
 //! sont, en mémoire. Les bonnes réponses ne partent vers l'interface que lorsque les réglages
 //! du paquet le permettent ; un paquet « examen » n'en contient aucune.
 
+#[cfg(target_os = "android")]
+mod android;
+
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -45,6 +48,9 @@ struct SerieEnCours {
 struct Etat {
     paquet: Mutex<Option<PaquetOuvert>>,
     serie: Mutex<Option<SerieEnCours>>,
+    /// Android : adresse (content://) de la dernière copie enregistrée, pour la partager.
+    #[cfg(target_os = "android")]
+    derniere_copie: Mutex<Option<String>>,
 }
 
 fn verrou<T>(m: &Mutex<T>) -> Reponse<MutexGuard<'_, T>> {
@@ -116,6 +122,8 @@ struct InfoPaquet {
 #[derive(Serialize)]
 struct Info {
     paquet: Option<InfoPaquet>,
+    /// Version Android : partage de la copie et bouton « Retour » de l'appareil.
+    mobile: bool,
 }
 
 fn info_paquet(p: &PaquetOuvert) -> InfoPaquet {
@@ -143,19 +151,36 @@ fn info_paquet(p: &PaquetOuvert) -> InfoPaquet {
 fn info(etat: State<'_, Etat>) -> Reponse<Info> {
     Ok(Info {
         paquet: verrou(&etat.paquet)?.as_ref().map(info_paquet),
+        mobile: cfg!(target_os = "android"),
     })
+}
+
+/// Lit le fichier choisi. Sous Android, le sélecteur renvoie une adresse `content://`, que
+/// seul le système sait ouvrir.
+fn lire_fichier_choisi(app: &AppHandle, chemin: &str) -> std::io::Result<Vec<u8>> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_fs::{FilePath, FsExt};
+        let fichier: FilePath = chemin.parse().expect("conversion sans échec");
+        app.fs().read(fichier)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        fs::read(chemin)
+    }
 }
 
 /// Installe un paquet avec son mot de passe, saisi par le formateur. Seule la clé qui en
 /// découle est conservée sur le poste, pas le mot de passe.
-#[tauri::command]
+#[tauri::command(async)]
 fn installer_paquet(
     app: AppHandle,
     etat: State<'_, Etat>,
     chemin: String,
     mot_de_passe: Zeroizing<String>,
 ) -> Reponse<Info> {
-    let octets = fs::read(&chemin)
+    let octets = lire_fichier_choisi(&app, &chemin)
         .map_err(|e| ErreurApi::simple(format!("Impossible de lire le fichier : {e}")))?;
     let paquet = PaquetOuvert::ouvrir(&octets, &mot_de_passe)?;
     {
@@ -366,7 +391,58 @@ fn nettoyer(texte: &str) -> String {
         .collect()
 }
 
-#[tauri::command]
+/// Enregistre la copie chiffrée dans « Documents/Copies QCM » et renvoie l'emplacement à
+/// afficher au candidat.
+#[cfg(not(target_os = "android"))]
+fn enregistrer_copie(app: &AppHandle, nom: &str, contenu: &[u8]) -> Reponse<String> {
+    let dossier = app
+        .path()
+        .document_dir()
+        .or_else(|_| app.path().home_dir())
+        .map_err(|e| ErreurApi::simple(format!("Dossier Documents introuvable : {e}")))?
+        .join("Copies QCM");
+    fs::create_dir_all(&dossier).map_err(|e| {
+        ErreurApi::simple(format!("Impossible de créer {} : {e}", dossier.display()))
+    })?;
+    let fichier = dossier.join(nom);
+    fs::write(&fichier, contenu)
+        .map_err(|e| ErreurApi::simple(format!("Impossible d'enregistrer la copie : {e}")))?;
+    Ok(fichier.display().to_string())
+}
+
+/// Sous Android, le dossier Documents partagé n'est accessible que par le système : c'est le
+/// code Kotlin (CopiesPlugin) qui écrit le fichier.
+#[cfg(target_os = "android")]
+fn enregistrer_copie(app: &AppHandle, nom: &str, contenu: &[u8]) -> Reponse<String> {
+    let copie = app
+        .state::<android::Copies<tauri::Wry>>()
+        .enregistrer(nom, contenu)
+        .map_err(|e| ErreurApi::simple(format!("Impossible d'enregistrer la copie : {e}")))?;
+    *verrou(&app.state::<Etat>().derniere_copie)? = Some(copie.uri);
+    Ok(copie.emplacement)
+}
+
+/// Android : envoie la dernière copie par l'application choisie (messagerie, partage à
+/// proximité, clé USB…).
+#[tauri::command(async)]
+fn partager_copie(app: AppHandle) -> Reponse<()> {
+    #[cfg(target_os = "android")]
+    {
+        let uri = verrou(&app.state::<Etat>().derniere_copie)?
+            .clone()
+            .ok_or_else(|| ErreurApi::simple("Aucune copie à partager."))?;
+        app.state::<android::Copies<tauri::Wry>>()
+            .partager(&uri)
+            .map_err(|e| ErreurApi::simple(format!("Impossible de partager la copie : {e}")))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Err(ErreurApi::simple("Le partage n'existe que sous Android."))
+    }
+}
+
+#[tauri::command(async)]
 fn terminer_test(app: AppHandle, etat: State<'_, Etat>) -> Reponse<Fin> {
     let maintenant = chrono::Local::now();
     let (bilan, copie, ligne) = avec_serie(&etat, |s| {
@@ -413,25 +489,17 @@ fn terminer_test(app: AppHandle, etat: State<'_, Etat>) -> Reponse<Fin> {
                         })
                         .collect(),
                 };
-                let dossier = app
-                    .path()
-                    .document_dir()
-                    .or_else(|_| app.path().home_dir())
-                    .map_err(|e| ErreurApi::simple(format!("Dossier Documents introuvable : {e}")))?
-                    .join("Copies QCM");
-                fs::create_dir_all(&dossier).map_err(|e| {
-                    ErreurApi::simple(format!("Impossible de créer {} : {e}", dossier.display()))
-                })?;
-                let fichier = dossier.join(format!(
+                let nom_fichier = format!(
                     "{}-{}-{}.qcmr",
                     nettoyer(&nom.to_uppercase()),
                     nettoyer(prenom),
                     maintenant.format("%Y%m%d-%H%M%S")
-                ));
-                fs::write(&fichier, copie.sceller(paquet)).map_err(|e| {
-                    ErreurApi::simple(format!("Impossible d'enregistrer la copie : {e}"))
-                })?;
-                Some(fichier.display().to_string())
+                );
+                Some(enregistrer_copie(
+                    &app,
+                    &nom_fichier,
+                    &copie.sceller(paquet),
+                )?)
             }
         };
         Ok((bilan, copie, ligne))
@@ -467,8 +535,12 @@ fn historique(app: AppHandle) -> Vec<LigneHistorique> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let constructeur = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    #[cfg(target_os = "android")]
+    let constructeur = constructeur
+        .plugin(tauri_plugin_fs::init())
+        .plugin(android::init());
+    constructeur
         .manage(Etat::default())
         .setup(|app| {
             let actif = charger_paquet(app.handle());
@@ -483,6 +555,7 @@ pub fn run() {
             repondre,
             effacer_reponse,
             terminer_test,
+            partager_copie,
             abandonner_test,
             historique,
         ])
