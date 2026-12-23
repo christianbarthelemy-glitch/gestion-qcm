@@ -3,7 +3,7 @@
 Logiciel de gestion de QCM en deux parties :
 
 - **Concepteur** (Windows, Linux) : crée, modifie et supprime les questions, génère les PDF remplissables et exporte un paquet chiffré pour les candidats.
-- **Candidat** (Windows 10 et 11, hors ligne) : propose des séries de questions à partir du paquet chiffré, sans pouvoir le déchiffrer ni l'exporter.
+- **Candidat** (Windows 10 et 11, Linux, Android 10 et plus, hors ligne) : propose des séries de questions à partir du paquet chiffré, sans pouvoir le déchiffrer ni l'exporter.
 
 Technologies : Tauri 2, Rust, SQLite, Svelte. Tout est open source.
 
@@ -84,3 +84,15 @@ Ce que garantit le paquet : sans le mot de passe, il est illisible ; une modific
 ## Fabriquer le logiciel Candidat
 
 `cd apps/candidat && npm run tauri build` (sous Windows) produit l'installeur `QCM Candidat_…_x64-setup.exe`. Il ne contient aucun secret : celui que produit GitHub Actions convient à tout le monde.
+
+### Version Android
+
+Le projet Android est dans `apps/candidat/src-tauri/gen/android`. Deux classes y sont écrites à la main : `MainActivity.kt` (marges de l'écran) et `CopiesPlugin.kt` (copies d'examen dans `Documents/Copies QCM`, partage). L'application ne demande aucune permission, pas même l'accès à Internet.
+
+GitHub Actions (`.github/workflows/android.yml`) fabrique l'APK et l'essaie de bout en bout sur un téléphone et une tablette simulés (`apps/candidat/essais/android.py`). Pour le fabriquer soi-même, avec le SDK et le NDK Android :
+
+```sh
+cd apps/candidat && npm run tauri android build -- --apk --target aarch64 armv7 x86_64
+```
+
+Un APK doit être signé pour s'installer, et toujours avec la même clé : sinon Android refuse la mise à jour. La clé n'est jamais dans le dépôt. GitHub Actions la lit dans deux secrets, `ANDROID_CLE_BASE64` (fichier PKCS12 en base64, alias `qcm`) et `ANDROID_CLE_MOT_DE_PASSE`. Sans eux, l'APK produit porte le suffixe `non-signe` et n'est pas joint à la release.

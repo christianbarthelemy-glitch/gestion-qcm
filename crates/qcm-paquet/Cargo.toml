@@ -1,6 +1,6 @@
 [package]
 name = "qcm-paquet"
-version = "0.3.1"
+version = "0.5.0"
 description = "Paquet de questions chiffré par mot de passe, transmis du Concepteur au logiciel Candidat"
 edition.workspace = true
 license.workspace = true

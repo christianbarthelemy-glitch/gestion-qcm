@@ -2766,7 +2766,7 @@ checksum = "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f"
 
 [[package]]
 name = "qcm-candidat"
-version = "0.3.1"
+version = "0.5.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2785,7 +2785,7 @@ dependencies = [
 
 [[package]]
 name = "qcm-concepteur"
-version = "0.3.1"
+version = "0.5.0"
 dependencies = [
  "base64 0.22.1",
  "qcm-core",
@@ -2803,7 +2803,7 @@ dependencies = [
 
 [[package]]
 name = "qcm-core"
-version = "0.3.1"
+version = "0.5.0"
 dependencies = [
  "rand",
  "rusqlite",
@@ -2812,7 +2812,7 @@ dependencies = [
 
 [[package]]
 name = "qcm-interface"
-version = "0.3.1"
+version = "0.5.0"
 dependencies = [
  "base64 0.22.1",
  "qcm-core",
@@ -2822,7 +2822,7 @@ dependencies = [
 
 [[package]]
 name = "qcm-paquet"
-version = "0.3.1"
+version = "0.5.0"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -2840,7 +2840,7 @@ dependencies = [
 
 [[package]]
 name = "qcm-pdf"
-version = "0.3.1"
+version = "0.5.0"
 dependencies = [
  "image",
  "lopdf",

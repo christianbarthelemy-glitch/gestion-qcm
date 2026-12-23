@@ -1,20 +1,24 @@
 <script lang="ts">
-  // Bases ouvertes : en ouvrir, en créer, en fermer, choisir la base de travail.
+  // Bases ouvertes : en ouvrir, en créer, en retirer de la liste, choisir la base de travail.
   import type { InfoBase } from "./api";
+  import RetirerBases from "./RetirerBases.svelte";
 
   let {
     bases,
     onOuvrir,
     onNouvelle,
-    onFermer,
+    onRetirer,
     onTravail,
   }: {
     bases: InfoBase[];
     onOuvrir: () => void;
     onNouvelle: () => void;
-    onFermer: (uid: number) => void;
+    /** Retire des bases de la liste, sans toucher à leurs fichiers. */
+    onRetirer: (uids: number[]) => void;
     onTravail: (uid: number) => void;
   } = $props();
+
+  let choixRetrait = $state(false);
 
   const sansExtension = (nom: string) => nom.replace(/\.db$/i, "");
 </script>
@@ -35,8 +39,8 @@
           <span class="texte">{sansExtension(b.nom)}</span>
           <span class="compte">{b.questions}</span>
         </button>
-        <button class="fermer" title="Fermer cette base (le fichier n'est pas modifié)" aria-label={`Fermer ${b.nom}`}
-          onclick={() => onFermer(b.uid)}>×</button>
+        <button class="fermer" title="Retirer de la liste (le fichier est conservé)" aria-label={`Retirer ${b.nom} de la liste`}
+          onclick={() => onRetirer([b.uid])}>×</button>
       </li>
     {/each}
   </ul>
@@ -46,8 +50,18 @@
   <div class="boutons">
     <button onclick={onOuvrir}>Ouvrir…</button>
     <button onclick={onNouvelle}>Nouvelle…</button>
+    <button title="Retirer une ou plusieurs bases de la liste ; leurs fichiers sont conservés"
+      onclick={() => (choixRetrait = true)}>Retirer…</button>
   </div>
 </section>
+
+{#if choixRetrait}
+  <RetirerBases
+    {bases}
+    onRetirer={(uids) => { choixRetrait = false; onRetirer(uids); }}
+    onAnnuler={() => (choixRetrait = false)}
+  />
+{/if}
 
 <style>
   section {
@@ -106,14 +120,20 @@
     color: var(--discret);
   }
   .fermer {
-    border: none;
-    background: none;
-    padding: 2px 8px;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-right: 2px;
+    padding: 0;
+    background: var(--surface);
     color: var(--discret);
-    font-size: 16px;
+    font-size: 17px;
+    line-height: 1;
   }
-  .fermer:hover {
-    color: var(--danger, #b42318);
+  .fermer:hover:not(:disabled) {
+    color: var(--danger);
+    border-color: var(--danger);
+    background: var(--danger-clair);
   }
   .aide {
     font-size: 12px;
@@ -125,5 +145,6 @@
   }
   .boutons button {
     flex: 1;
+    padding: 6px 4px;
   }
 </style>
