@@ -98,7 +98,7 @@ jobs:
   # Brouillon de release (jamais publié automatiquement) : les installeurs en
   # téléchargement direct. La publication se fait à la main sur GitHub.
   brouillon-release:
-    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'claude/project-thread-3r9tmm')
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'claude/project-thread-azyz0o')
     needs: [tests, installeurs-windows, installeurs-linux, android]
     runs-on: ubuntu-latest
     permissions:

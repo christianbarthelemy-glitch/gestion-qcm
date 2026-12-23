@@ -388,6 +388,17 @@ fn definir_active(etat: State<'_, Etat>, id: i64, active: bool) -> Reponse<()> {
     })
 }
 
+/// Change le domaine et/ou le niveau de plusieurs questions à la fois.
+#[tauri::command]
+fn classer_questions(
+    etat: State<'_, Etat>,
+    ids: Vec<i64>,
+    domaine_id: Option<i64>,
+    niveau: Option<u32>,
+) -> Reponse<()> {
+    etat.avec_bases(|b| b.classer_questions(&ids, domaine_id, niveau))
+}
+
 /// Questions actives par domaine et par niveau, toutes bases ouvertes réunies.
 #[tauri::command]
 fn bilan(etat: State<'_, Etat>) -> Reponse<Vec<LigneBilanDto>> {
@@ -542,6 +553,7 @@ pub fn run() {
             enregistrer_question,
             supprimer_question,
             definir_active,
+            classer_questions,
             bilan,
             disponibles,
             demarrer_test,
