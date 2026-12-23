@@ -95,4 +95,4 @@ GitHub Actions (`.github/workflows/android.yml`) fabrique l'APK et l'essaie de b
 cd apps/candidat && npm run tauri android build -- --apk --target aarch64 armv7 x86_64
 ```
 
-Un APK doit être signé pour s'installer, et toujours avec la même clé : sinon Android refuse la mise à jour. La clé n'est jamais dans le dépôt. GitHub Actions la lit dans deux secrets, `ANDROID_CLE_BASE64` (fichier PKCS12 en base64, alias `qcm`) et `ANDROID_CLE_MOT_DE_PASSE`. Sans eux, l'APK produit porte le suffixe `non-signe` et n'est pas joint à la release.
+Un APK doit être signé pour s'installer, et toujours avec la même clé : sinon Android refuse la mise à jour. La clé n'est jamais dans le dépôt. GitHub Actions la lit dans deux secrets, `ANDROID_CLE_BASE64` (fichier PKCS12 en base64, alias `qcm`) et `ANDROID_CLE_MOT_DE_PASSE`. Sans eux, l'APK produit porte le suffixe `non-signe` et doit être signé avec `apksigner` avant de publier la release.

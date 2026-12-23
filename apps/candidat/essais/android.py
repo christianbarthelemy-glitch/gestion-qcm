@@ -67,6 +67,13 @@ def saisir(champ, texte):
     time.sleep(0.5)
 
 
+def valider_mot_de_passe(mot_de_passe):
+    # Le dialogue est affiché par-dessus la page : son champ est le dernier.
+    champs = d(className="android.widget.EditText")
+    saisir(champs[champs.count - 1], mot_de_passe)
+    d(text="Installer").click()
+
+
 def installer(bouton, fichier, mot_de_passe):
     toucher(bouton)
     if d(textContains=fichier).wait(timeout=5):
@@ -76,8 +83,7 @@ def installer(bouton, fichier, mot_de_passe):
         d(text="Downloads").click()
         toucher(fichier)
     trouver("Mot de passe du paquet")
-    saisir(d(className="android.widget.EditText", focused=True), mot_de_passe)
-    d(text="Installer").click()
+    valider_mot_de_passe(mot_de_passe)
 
 
 def repondre():
@@ -102,8 +108,7 @@ def essai():
     trouver("ot de passe", 30)
     trouver("Annuler")
     capture("02-mauvais-mot-de-passe")
-    saisir(d(className="android.widget.EditText"), MOT_DE_PASSE)
-    d(text="Installer").click()
+    valider_mot_de_passe(MOT_DE_PASSE)
     trouver("Paquet n° 1 installé", 30)
     capture("03-paquet-installe")
 
@@ -179,7 +184,9 @@ try:
     essai()
 except BaseException:
     d.screenshot(str(CAPTURES / "echec.png"))
-    (CAPTURES / "echec.xml").write_text(d.dump_hierarchy())
+    ecran = d.dump_hierarchy()
+    (CAPTURES / "echec.xml").write_text(ecran)
+    print("À l'écran :", *re.findall(r'(?:text|content-desc)="([^"]+)"', ecran), sep="\n  ")
     (CAPTURES / "echec.log").write_text(adb("logcat", "-d"))
     raise
 print("Essai Android réussi")
