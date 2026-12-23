@@ -92,6 +92,9 @@ export const api = {
   supprimerQuestion: (id: number) => invoke<void>("supprimer_question", { id }),
   definirActive: (id: number, active: boolean) =>
     invoke<void>("definir_active", { id, active }),
+  /** Change le domaine et/ou le niveau de plusieurs questions ; `null` : inchangé. */
+  classerQuestions: (ids: number[], domaineId: number | null, niveau: number | null) =>
+    invoke<void>("classer_questions", { ids, domaineId, niveau }),
   bilan: () => invoke<LigneBilan[]>("bilan"),
 };
 

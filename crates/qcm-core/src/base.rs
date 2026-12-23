@@ -9,7 +9,7 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use crate::modele::{Domaine, FormatImage, Image, Question, Reponse, TypeQuestion};
 use crate::tirage::{tirer, CritereSerie};
-use crate::validation::valider;
+use crate::validation::{valider, ErreurValidation};
 use crate::{Erreur, Resultat};
 
 /// Version du schéma écrite dans `PRAGMA user_version`.
@@ -363,6 +363,41 @@ impl Base {
         tx.execute("DELETE FROM reponse WHERE question_id = ?1", [id])?;
         tx.execute("DELETE FROM image WHERE question_id = ?1", [id])?;
         inserer_contenu(&tx, id, question)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Change le domaine et/ou le niveau de plusieurs questions (`None` : inchangé). Tout est
+    /// modifié, ou rien si une question est introuvable ou une valeur refusée.
+    pub fn classer_questions(
+        &mut self,
+        ids: &[i64],
+        domaine_id: Option<i64>,
+        niveau: Option<u32>,
+    ) -> Resultat<()> {
+        if niveau == Some(0) {
+            return Err(Erreur::Validation(vec![ErreurValidation::NiveauInvalide]));
+        }
+        if let Some(id) = domaine_id {
+            self.domaine(id)?;
+        }
+        let tx = self.conn.transaction()?;
+        {
+            let mut req = tx.prepare(
+                "UPDATE question
+                 SET domaine_id = COALESCE(?1, domaine_id), niveau = COALESCE(?2, niveau),
+                     modifie_le = datetime('now')
+                 WHERE id = ?3",
+            )?;
+            for &id in ids {
+                if req.execute(params![domaine_id, niveau, id])? == 0 {
+                    return Err(Erreur::Introuvable {
+                        objet: "question",
+                        id,
+                    });
+                }
+            }
+        }
         tx.commit()?;
         Ok(())
     }

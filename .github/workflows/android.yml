@@ -20,6 +20,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Moins de téléchargements : Maven Central refuse parfois les rafales (erreur 429).
+          cache: gradle
       - run: npm ci
       # La clé n'est jamais dans le dépôt : elle vient des secrets GitHub, s'ils existent.
       - name: Clé de signature
