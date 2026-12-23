@@ -43,7 +43,12 @@ jobs:
         working-directory: apps/candidat
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          npm run tauri android build -- --apk --target aarch64 armv7 x86_64
+          # Maven Central refuse parfois les téléchargements de Gradle (429) : on réessaie plus tard.
+          for essai in 1 2 3; do
+            npm run tauri android build -- --apk --target aarch64 armv7 x86_64 && break
+            [ "$essai" = 3 ] && exit 1
+            sleep $((essai * 60))
+          done
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           sorties=src-tauri/gen/android/app/build/outputs/apk/universal/release
           ls -la "$sorties"

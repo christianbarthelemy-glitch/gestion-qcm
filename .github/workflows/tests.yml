@@ -57,7 +57,9 @@ jobs:
           path: target/release/bundle/nsis/*.exe
           if-no-files-found: error
 
+  # Une seule fois par commit : le push suffit, la pull request referait les mêmes essais.
   android:
+    if: github.event_name == 'push'
     uses: ./.github/workflows/android.yml
     secrets: inherit
 

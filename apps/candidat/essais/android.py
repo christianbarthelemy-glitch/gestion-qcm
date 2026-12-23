@@ -91,7 +91,9 @@ def valider_mot_de_passe(mot_de_passe):
     # Le clavier déplace le bouton : un toucher peut se perdre. Une fois l'envoi parti, le bouton
     # disparaît, ou reste grisé devant un champ vidé si le mot de passe est refusé.
     for _ in range(5):
-        if not d(text="Installer", enabled=True).click_exists(timeout=3):
+        ecarter_alerte_systeme()
+        parti = not d(text="Installer", enabled=True).click_exists(timeout=3)
+        if parti and not d(textContains="isn't responding").exists:
             break
         time.sleep(2)
 
