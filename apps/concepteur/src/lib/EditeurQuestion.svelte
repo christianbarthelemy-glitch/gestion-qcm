@@ -18,11 +18,14 @@
     onTermine,
     bases = [],
     baseQuestion = "",
+    numero = null,
   }: {
     /** Bases ouvertes : avec plusieurs, une nouvelle question choisit la sienne. */
     bases?: InfoBase[];
     /** Base d'une question existante (nom du fichier), affichée pour mémoire. */
     baseQuestion?: string;
+    /** Numéro d'ordre d'une question existante dans sa base. */
+    numero?: number | null;
     /** `null` pour une nouvelle question. */
     id: number | null;
     domaines: Domaine[];
@@ -136,7 +139,7 @@
 
 <section class="carte">
   <header>
-    <h2>{id === null ? "Nouvelle question" : "Modifier la question"}</h2>
+    <h2>{id === null ? "Nouvelle question" : `Modifier la question${numero === null ? "" : ` n° ${numero}`}`}</h2>
     <button onclick={() => onTermine(false)}>Fermer sans enregistrer</button>
   </header>
 

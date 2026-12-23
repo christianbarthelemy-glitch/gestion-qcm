@@ -8,7 +8,7 @@ Vous pouvez ouvrir autant de bases que vous voulez en même temps. Elles sont li
 
 - **Ouvrir…** : choisissez une ou plusieurs bases (Ctrl + clic pour en choisir plusieurs).
 - **Nouvelle…** : crée une base vide.
-- **×** : ferme la base. Le fichier n'est pas modifié et peut être rouvert plus tard.
+- **×** à côté d'une base : la retire de la liste. **Retirer…** permet d'en cocher plusieurs. Les fichiers `.db` ne sont ni modifiés ni supprimés : « Annuler le retrait », proposé pendant 15 secondes, ou « Ouvrir… » les remet dans la liste.
 - **★ Base de travail** : cliquez sur le nom d'une base pour en faire la base de travail. Les nouveaux domaines y sont créés, ainsi que les nouvelles questions par défaut. L'historique des paquets, le titre des paquets et l'en-tête des PDF y sont retenus.
 
 Les domaines de même nom (sans tenir compte des majuscules) ne font qu'un : un domaine « Tableur » présent dans deux bases apparaît une seule fois, avec les questions des deux bases. **Tous les tirages utilisent toutes les bases ouvertes** : « Tester comme un candidat », les sujets PDF et les paquets candidat. Une question présente dans plusieurs bases (même énoncé) n'est tirée qu'une fois.
@@ -35,6 +35,10 @@ for i in range(3):
 ```
 
 Indentez avec des espaces (une tabulation compte pour 4 espaces). Dans les PDF, ≤ ≥ ≠ → ← s'écrivent <= >= != -> <-.
+
+### Numéro des questions
+
+Chaque question porte un **numéro**, son numéro d'ordre dans sa base : 1 pour la première, 2 pour la suivante… Il s'affiche dans la liste, avec ou sans filtre, et en haut de la question en cours de modification. Une nouvelle question prend le numéro suivant. Quand vous **supprimez** une question, toutes les suivantes de la base sont renumérotées ; la correction des sujets PDF et des copies d'examen déjà produits n'en est pas affectée. Deux bases ouvertes ont chacune leur propre numérotation.
 
 Une question désactivée reste dans la base mais n'est plus jamais tirée ni exportée. Quand plusieurs bases sont ouvertes, une étiquette sous l'énoncé indique d'où vient chaque question.
 

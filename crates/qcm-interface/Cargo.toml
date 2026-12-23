@@ -1,6 +1,6 @@
 [package]
 name = "qcm-interface"
-version = "0.3.1"
+version = "0.4.0"
 description = "Objets JSON échangés avec l'interface, communs au Concepteur et au Candidat"
 edition.workspace = true
 license.workspace = true

@@ -120,6 +120,8 @@ impl TryFrom<QuestionDto> for Question {
 #[derive(Debug, Serialize)]
 pub struct ResumeDto {
     pub id: i64,
+    /// Numéro d'ordre de la question dans sa base.
+    pub numero: usize,
     pub domaine_id: i64,
     pub niveau: u32,
     pub type_question: TypeDto,
@@ -140,6 +142,7 @@ impl From<ResumeQuestion> for ResumeDto {
     fn from(r: ResumeQuestion) -> Self {
         ResumeDto {
             id: r.id,
+            numero: r.numero,
             domaine_id: r.domaine_id,
             niveau: r.niveau,
             type_question: r.type_question.into(),
