@@ -78,16 +78,24 @@ def capture(nom):
 
 
 def saisir(champ, texte):
-    champ.click()
-    time.sleep(1)
-    d.send_keys(texte, clear=True)
-    time.sleep(0.5)
+    # Le texte passe par le presse-papiers et peut se perdre si le clavier n'est pas encore prêt.
+    for _ in range(4):
+        ecarter_alerte_systeme()
+        champ.click()
+        time.sleep(1)
+        d.send_keys(texte, clear=True)
+        time.sleep(1)
+        if champ.get_text():
+            break
 
 
 def valider_mot_de_passe(mot_de_passe):
     # Le dialogue est affiché par-dessus la page : son champ est le dernier.
     champs = d(className="android.widget.EditText")
-    saisir(champs[champs.count - 1], mot_de_passe)
+    for _ in range(4):
+        saisir(champs[champs.count - 1], mot_de_passe)
+        if d(text="Installer", enabled=True).wait(timeout=3):
+            break
     # Le clavier déplace le bouton : un toucher peut se perdre. Une fois l'envoi parti, le bouton
     # disparaît, ou reste grisé devant un champ vidé si le mot de passe est refusé.
     for _ in range(5):
