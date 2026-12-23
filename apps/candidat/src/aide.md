@@ -9,6 +9,13 @@ Le Candidat propose des séries de questions tirées d'un **paquet** préparé p
 
 Le paquet se rouvre ensuite tout seul à chaque démarrage. Sous Windows, il est commun à tous les comptes du poste (`C:\ProgramData\QCM Candidat`). Le mot de passe n'est pas conservé : seule la clé qui en découle l'est. Pour changer de questions, utilisez « Installer un autre paquet… » en bas de la fenêtre.
 
+## Téléphone et tablette Android
+
+- Copiez d'abord le fichier `.qcmp` sur l'appareil (câble USB, messagerie, clé USB), puis touchez « Installer un paquet… ». Le paquet est propre à cet appareil.
+- La copie d'examen est enregistrée dans `Documents/Copies QCM`. Le bouton « Envoyer la copie… » l'envoie au formateur par l'application de votre choix ; on peut aussi la récupérer par câble USB.
+- Pendant une série, le bouton « Retour » de l'appareil demande confirmation avant d'abandonner.
+- Pendant un examen, ne fermez pas l'application : une série interrompue n'est pas enregistrée.
+
 ## Passer une série
 
 Choisissez un domaine, une tranche de niveaux, le type de questions (toutes, réponse unique seulement ou réponses multiples seulement, sauf si le formateur l'a imposé) et le nombre de questions. Le reste est fixé par le paquet.

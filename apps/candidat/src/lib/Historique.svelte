@@ -54,4 +54,14 @@
     padding: 6px 8px;
     border-bottom: 1px solid var(--bordure);
   }
+  @media (max-width: 640px) {
+    section {
+      padding: 14px 10px;
+    }
+    th,
+    td {
+      padding: 6px 4px;
+      font-size: 14px;
+    }
+  }
 </style>

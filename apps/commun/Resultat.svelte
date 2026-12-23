@@ -167,4 +167,33 @@
     margin: 8px 0 0 122px;
     color: var(--texte);
   }
+  @media (max-width: 640px) {
+    section {
+      padding: 14px 12px;
+    }
+    header {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+    }
+    .entete {
+      flex-direction: column;
+      gap: 4px;
+    }
+    ul {
+      padding-left: 0;
+    }
+    ul li {
+      flex-wrap: wrap;
+    }
+    ul li :global(.proposition) {
+      flex: 1 1 70%;
+    }
+    ul img {
+      max-width: 100%;
+    }
+    .explication {
+      margin-left: 0;
+    }
+  }
 </style>

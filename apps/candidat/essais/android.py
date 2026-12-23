@@ -1,0 +1,185 @@
+"""Essai de bout en bout du Candidat Android, sur un appareil ou un émulateur, sans réseau.
+
+Pilote l'APK livré par l'accessibilité d'Android (pip install uiautomator2), comme un candidat :
+installation d'un paquet, entraînement, examen, partage, puis correction de la copie avec le code
+du Concepteur.
+
+    python apps/candidat/essais/android.py candidat.apk dossier-des-captures
+
+L'APK peut avoir été signé avec n'importe quelle clé. L'appareil doit être en anglais.
+"""
+
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import uiautomator2 as u2
+
+APK, CAPTURES = sys.argv[1], Path(sys.argv[2])
+APPLI = "fr.qcm.candidat"
+MOT_DE_PASSE = "essai-android"
+CAPTURES.mkdir(parents=True, exist_ok=True)
+
+
+def adb(*args, verifier=True):
+    return subprocess.run(["adb", *args], check=verifier, capture_output=True, text=True).stdout
+
+
+def outil(*args):
+    commande = ["cargo", "run", "-q", "-p", "qcm-paquet", "--example", "essai_android", "--", *args]
+    return subprocess.run(commande, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def trouver(texte, delai=20):
+    """Premier élément visible dont le texte ou la description contient `texte`."""
+    fin = time.time() + delai
+    while time.time() < fin:
+        for critere in ("textContains", "descriptionContains"):
+            element = d(**{critere: texte})
+            if element.exists:
+                return element
+        time.sleep(0.5)
+    raise AssertionError(f"« {texte} » n'est pas à l'écran")
+
+
+def absent(texte):
+    time.sleep(1)
+    return not (d(textContains=texte).exists or d(descriptionContains=texte).exists)
+
+
+def toucher(texte, delai=20):
+    trouver(texte, delai).click()
+    time.sleep(0.7)
+
+
+def capture(nom):
+    time.sleep(1)
+    d.screenshot(str(CAPTURES / f"{nom}.png"))
+    print("✓", nom, flush=True)
+
+
+def saisir(champ, texte):
+    champ.click()
+    time.sleep(1)
+    d.send_keys(texte, clear=True)
+    time.sleep(0.5)
+
+
+def installer(bouton, fichier, mot_de_passe):
+    toucher(bouton)
+    if d(textContains=fichier).wait(timeout=5):
+        d(textContains=fichier).click()
+    else:
+        d(description="Show roots").click()
+        d(text="Downloads").click()
+        toucher(fichier)
+    trouver("Mot de passe du paquet")
+    saisir(d(className="android.widget.EditText", focused=True), mot_de_passe)
+    d(text="Installer").click()
+
+
+def repondre():
+    """Répond juste aux deux questions, tirées dans un ordre quelconque."""
+    for i in range(2):
+        trouver(f"Question {i + 1} sur 2")
+        if absent("Quel appareil"):
+            toucher("Il affiche trois lignes")
+            toucher("Il commence à zéro")
+        else:
+            toucher("Un routeur")
+        if i == 0:
+            toucher("Suivante")
+
+
+def essai():
+    # 1. Accueil, mauvais puis bon mot de passe.
+    d.app_start(APPLI)
+    trouver("Aucun paquet de questions installé", 60)
+    capture("01-accueil")
+    installer("Installer un paquet", "entrainement.qcmp", "mauvais-mot-de-passe")
+    trouver("ot de passe", 30)
+    trouver("Annuler")
+    capture("02-mauvais-mot-de-passe")
+    saisir(d(className="android.widget.EditText"), MOT_DE_PASSE)
+    d(text="Installer").click()
+    trouver("Paquet n° 1 installé", 30)
+    capture("03-paquet-installe")
+
+    # 2. Le paquet se rouvre tout seul ; entraînement complet.
+    d.app_stop(APPLI)
+    d.app_start(APPLI)
+    toucher("Commencer", 60)
+    trouver("Question 1 sur 2")
+    capture("04-question")
+    d.set_orientation("l")
+    capture("05-question-autre-orientation")
+    d.set_orientation("n")
+    time.sleep(2)
+    repondre()
+    toucher("Remettre la série")
+    trouver("2 / 2")
+    capture("06-resultat")
+    d.press("back")
+    trouver("Commencer")
+
+    # 3. Examen : identité, bouton Retour, copie enregistrée et partagée.
+    installer("Installer un autre paquet", "examen.qcmp", MOT_DE_PASSE)
+    trouver("Paquet n° 1 installé", 30)
+    champs = d(className="android.widget.EditText")
+    saisir(champs[0], "Dupont")
+    saisir(champs[1], "Léa")
+    d.hide_keyboard() if hasattr(d, "hide_keyboard") else d.press("back")
+    capture("07-examen")
+    toucher("Commencer")
+    trouver("Question 1 sur 2")
+    d.press("back")
+    trouver("Abandonner la série ?")
+    capture("08-retour-confirmation")
+    d.press("back")
+    assert absent("Abandonner la série ?"), "« Retour » doit fermer la confirmation"
+    repondre()
+    toucher("Remettre la série")
+    trouver("Copie enregistrée")
+    capture("09-copie-enregistree")
+    toucher("Envoyer la copie")
+    time.sleep(3)
+    assert d.app_current()["package"] != APPLI, "le partage d'Android doit s'ouvrir"
+    capture("10-partage")
+    d.press("back")
+    toucher("Terminé")
+    toucher("Mes résultats")
+    trouver("copie remise")
+    capture("11-historique")
+
+    # 4. La copie, prise dans Documents, se corrige avec le corrigé du Concepteur.
+    copies = adb("shell", "ls '/sdcard/Documents/Copies QCM'").split()
+    assert len(copies) == 1 and re.fullmatch(r"DUPONT-Léa-\d{8}-\d{6}\.qcmr", copies[0]), copies
+    adb("pull", f"/sdcard/Documents/Copies QCM/{copies[0]}", "/tmp/essai/copie.qcmr")
+    resultat = outil("corriger", "/tmp/essai/examen.corrige", "/tmp/essai/copie.qcmr")
+    print("Correction :", resultat)
+    assert resultat == "Dupont Léa : 2 / 2", resultat
+
+    permissions = adb("shell", "dumpsys", "package", APPLI)
+    assert "android.permission.INTERNET" not in permissions
+
+
+outil("creer", "/tmp/essai")
+adb("uninstall", APPLI, verifier=False)
+adb("install", APK)
+adb("shell", "rm -rf '/sdcard/Documents/Copies QCM'")
+for paquet in ("entrainement", "examen"):
+    adb("push", f"/tmp/essai/{paquet}.qcmp", "/sdcard/Download/")
+adb("shell", "svc wifi disable; svc data disable")
+adb("logcat", "-c")
+d = u2.connect()
+d.settings["wait_timeout"] = 20
+try:
+    essai()
+except BaseException:
+    d.screenshot(str(CAPTURES / "echec.png"))
+    (CAPTURES / "echec.xml").write_text(d.dump_hierarchy())
+    (CAPTURES / "echec.log").write_text(adb("logcat", "-d"))
+    raise
+print("Essai Android réussi")

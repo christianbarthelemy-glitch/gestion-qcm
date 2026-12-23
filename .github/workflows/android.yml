@@ -1,0 +1,109 @@
+name: Android
+
+# Fabrique l'APK du Candidat, puis l'essaie sur un téléphone et une tablette simulés.
+on:
+  workflow_call:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # La clé n'est jamais dans le dépôt : elle vient des secrets GitHub, s'ils existent.
+      - name: Clé de signature
+        env:
+          CLE: ${{ secrets.ANDROID_CLE_BASE64 }}
+          MOT_DE_PASSE: ${{ secrets.ANDROID_CLE_MOT_DE_PASSE }}
+        run: |
+          if [ -z "$CLE" ]; then
+            echo "Aucune clé dans les secrets : l'APK ne sera pas signé."
+            exit 0
+          fi
+          echo "$CLE" | base64 -d > "$RUNNER_TEMP/cle.p12"
+          {
+            echo "storeFile=$RUNNER_TEMP/cle.p12"
+            echo "storePassword=$MOT_DE_PASSE"
+            echo "keyAlias=qcm"
+          } > apps/candidat/src-tauri/gen/android/keystore.properties
+      - name: APK du Candidat
+        working-directory: apps/candidat
+        run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          npm run tauri android build -- --apk --target aarch64 armv7 x86_64
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          sorties=src-tauri/gen/android/app/build/outputs/apk/universal/release
+          ls -la "$sorties"
+          mkdir -p ../../livrables
+          if [ -f "$sorties/app-universal-release.apk" ]; then
+            cp "$sorties/app-universal-release.apk" "../../livrables/QCM.Candidat_${version}_android.apk"
+          else
+            cp "$sorties/app-universal-release-unsigned.apk" "../../livrables/QCM.Candidat_${version}_android-non-signe.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installeur-android
+          path: livrables/*.apk
+          if-no-files-found: error
+
+  essai:
+    needs: apk
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - appareil: telephone
+            api: 35
+            profil: pixel_7
+          - appareil: tablette
+            api: 31
+            profil: pixel_c
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: installeur-android
+          path: livrables
+      # Un APK non signé ne s'installe pas : on lui donne une clé jetable pour l'essai.
+      - name: Préparation
+        run: |
+          pip install uiautomator2==3.15.2
+          cargo build -p qcm-paquet --example essai_android
+          cp livrables/*.apk essai.apk
+          if ls livrables/*-non-signe.apk; then
+            keytool -genkeypair -keystore essai.p12 -storetype PKCS12 -storepass essai1234 -alias qcm \
+              -keyalg RSA -keysize 2048 -validity 30 -dname CN=essai
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" sign \
+              --ks essai.p12 --ks-pass pass:essai1234 essai.apk
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profil }}
+          script: python apps/candidat/essais/android.py essai.apk captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-android-${{ matrix.appareil }}
+          path: captures
