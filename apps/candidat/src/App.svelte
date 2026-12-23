@@ -337,6 +337,9 @@
     .titre {
       display: none;
     }
+    .titre + .aide {
+      margin-left: auto;
+    }
     .onglets {
       order: 1;
       width: 100%;
@@ -363,6 +366,10 @@
   @media (max-height: 480px) {
     .barre {
       padding: 2px 12px;
+    }
+    .accueil {
+      margin: 8px auto;
+      padding: 16px;
     }
     main {
       padding: 6px 12px;

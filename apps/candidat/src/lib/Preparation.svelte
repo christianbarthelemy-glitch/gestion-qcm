@@ -146,6 +146,7 @@
   }
   .ligne {
     display: flex;
+    flex-wrap: wrap;
     gap: 16px;
   }
   .court {
@@ -167,9 +168,6 @@
     }
     label,
     form :global(label) {
-      flex-wrap: wrap;
-    }
-    .ligne {
       flex-wrap: wrap;
     }
     select,
