@@ -317,9 +317,8 @@ fn resumes(etat: State<'_, Etat>, filtre: FiltreDto) -> Reponse<Vec<ResumeDto>> 
             .into_iter()
             .map(|d| (d.id, d.nom.to_lowercase()))
             .collect();
-        liste.sort_by(|x, y| {
-            (noms.get(&x.domaine_id), x.niveau).cmp(&(noms.get(&y.domaine_id), y.niveau))
-        });
+        // Tri stable : dans un domaine, les questions restent par base puis par numéro.
+        liste.sort_by(|x, y| noms.get(&x.domaine_id).cmp(&noms.get(&y.domaine_id)));
         Ok(liste)
     })
 }

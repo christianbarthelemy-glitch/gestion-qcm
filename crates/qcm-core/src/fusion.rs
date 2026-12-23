@@ -160,6 +160,7 @@ impl Base {
                 }
             }
             conn.execute_batch("BEGIN")?;
+            nouvelle.retenir_dernier_id()?;
             for id in &supprimer {
                 conn.execute("DELETE FROM question WHERE id = ?1", [id])?;
             }

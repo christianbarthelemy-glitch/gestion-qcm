@@ -451,3 +451,57 @@ fn serie_d_un_seul_type_de_questions() {
         }))
     ));
 }
+
+/// (numéro, énoncé) de chaque question de la liste.
+fn numeros(base: &Base, filtre: &FiltreQuestions) -> Vec<(usize, String)> {
+    base.resumes(filtre)
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.numero, r.enonce))
+        .collect()
+}
+
+#[test]
+fn numeros_d_ordre_renumerotes_apres_une_suppression() {
+    let mut base = Base::en_memoire().unwrap();
+    let d = base.creer_domaine("D", "").unwrap().id;
+    let ids: Vec<i64> = [("A", 2), ("B", 1), ("C", 2), ("D", 1)]
+        .iter()
+        .map(|(e, n)| base.creer_question(&question_simple(d, *n, e)).unwrap())
+        .collect();
+    let toutes = FiltreQuestions::default();
+    let attendu = |l: &[(usize, &str)]| -> Vec<(usize, String)> {
+        l.iter().map(|(n, e)| (*n, e.to_string())).collect()
+    };
+    assert_eq!(
+        numeros(&base, &toutes),
+        attendu(&[(1, "A"), (2, "B"), (3, "C"), (4, "D")])
+    );
+    // Un filtre ne change pas les numéros.
+    let niveau_1 = FiltreQuestions {
+        niveau_max: Some(1),
+        ..FiltreQuestions::default()
+    };
+    assert_eq!(numeros(&base, &niveau_1), attendu(&[(2, "B"), (4, "D")]));
+
+    base.supprimer_question(ids[1]).unwrap();
+    assert_eq!(
+        numeros(&base, &toutes),
+        attendu(&[(1, "A"), (2, "C"), (3, "D")])
+    );
+    // Les identifiants, eux, ne bougent pas : les PDF déjà produits s'y rattachent.
+    assert_eq!(base.question(ids[2]).unwrap().enonce, "C");
+}
+
+#[test]
+fn l_identifiant_d_une_question_supprimee_ne_ressert_pas() {
+    let mut base = Base::en_memoire().unwrap();
+    let d = base.creer_domaine("D", "").unwrap().id;
+    base.creer_question(&question_simple(d, 1, "A")).unwrap();
+    let derniere = base.creer_question(&question_simple(d, 1, "B")).unwrap();
+    base.supprimer_question(derniere).unwrap();
+    let nouvelle = base.creer_question(&question_simple(d, 1, "C")).unwrap();
+    assert!(nouvelle > derniere);
+    assert!(base.question(derniere).is_err());
+    assert_eq!(numeros(&base, &FiltreQuestions::default())[1].0, 2);
+}
