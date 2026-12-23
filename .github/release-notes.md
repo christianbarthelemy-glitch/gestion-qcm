@@ -1,4 +1,8 @@
-## Nouveautés de la version 0.3.0
+## Correction de la version 0.3.1
+
+- **Linux** : la barre de défilement ne recouvre plus les boutons placés au bord des listes. La croix **×** qui ferme une base réagit de nouveau quand beaucoup de bases sont ouvertes.
+
+## Nouveautés de la version 0.3
 
 - **Filtres de la liste des questions** dans le Concepteur : par domaine, par base et par niveau (un ou plusieurs), à combiner librement.
 - **Recherche par mots clés** dans l'énoncé, les propositions ou les deux : un espace veut dire ET, `|` veut dire OU, et les guillemets cherchent une expression exacte. Exemple : `boucle while | "pour chaque"`.
@@ -11,8 +15,8 @@ Les bases de questions et les paquets de la version 0.2 restent compatibles.
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM Concepteur_0.3.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
-| `QCM Candidat_0.3.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
+| `QCM Concepteur_0.3.1_x64-setup.exe` | Les formateurs qui rédigent les questions |
+| `QCM Candidat_0.3.1_x64-setup.exe` | Les postes des candidats (sans Internet) |
 
 Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléchargement pendant l'installation.
 

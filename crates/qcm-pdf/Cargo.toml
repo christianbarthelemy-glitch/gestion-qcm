@@ -1,6 +1,6 @@
 [package]
 name = "qcm-pdf"
-version = "0.3.0"
+version = "0.3.1"
 description = "Sujets PDF à remplir, corrigés et lecture des PDF remplis"
 edition.workspace = true
 license.workspace = true
