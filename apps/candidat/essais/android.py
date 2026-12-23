@@ -195,6 +195,8 @@ adb("shell", "rm -rf '/sdcard/Documents/Copies QCM'")
 for paquet in ("entrainement", "examen"):
     adb("push", f"/tmp/essai/{paquet}.qcmp", "/sdcard/Download/")
 adb("shell", "svc wifi disable; svc data disable")
+# Un émulateur lent peut signaler que son écran d'accueil ne répond pas, par-dessus l'essai.
+adb("shell", "settings put global hide_error_dialogs 1")
 adb("logcat", "-c")
 d = u2.connect()
 d.settings["wait_timeout"] = 20

@@ -102,21 +102,6 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profil }}
           script: python apps/candidat/essais/android.py essai.apk captures
-      - name: Aperçu dans le journal
-        if: always()
-        run: |
-          pip install -q pillow
-          python - <<'FIN'
-          import base64, glob, io
-          from PIL import Image
-          im = [Image.open(f).convert("RGB") for f in sorted(glob.glob("captures/*.png"))]
-          for x in im: x.thumbnail((520, 800))
-          m = Image.new("RGB", (530 * 6, 810 * ((len(im) + 5) // 6)), "red")
-          for i, x in enumerate(im): m.paste(x, (i % 6 * 530, i // 6 * 810))
-          o = io.BytesIO(); m.save(o, "JPEG", quality=70)
-          b = base64.b64encode(o.getvalue()).decode()
-          for i in range(0, len(b), 4000): print("APERCU:" + b[i:i + 4000])
-          FIN
       - uses: actions/upload-artifact@v4
         if: always()
         with:
