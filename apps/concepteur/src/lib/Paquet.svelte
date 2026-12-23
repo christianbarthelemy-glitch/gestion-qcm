@@ -2,10 +2,12 @@
   // Paquet pour le logiciel Candidat : export chiffré par mot de passe, vérification, copies.
   import { onMount, untrack } from "svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
+  import { dossiers, proposer } from "./dossiers.svelte";
   import {
     api,
     enErreur,
     paquets,
+    type ChoixType,
     type CopieCorrigee,
     type Domaine,
     type InfoExport,
@@ -13,9 +15,11 @@
     type LigneExport,
     type PaquetVerifie,
     type TypePaquet,
+    type InfoBase,
   } from "./api";
 
-  let { domaines }: { domaines: Domaine[] } = $props();
+  let { domaines, bases = [] }: { domaines: Domaine[]; bases?: InfoBase[] } = $props();
+  const travail = $derived(bases.find((b) => b.travail));
 
   const FILTRE_PAQUET = [{ name: "Paquet de QCM", extensions: ["qcmp"] }];
 
@@ -35,6 +39,7 @@
   let choisis = $state<number[]>(untrack(() => domaines.map((d) => d.id)));
   let mode = $state<"immediate" | "fin">("fin");
   let afficherCorrige = $state(true);
+  let typeImpose = $state<ChoixType>(null);
   let chrono = $state(false);
   let minutes = $state(20);
   let verifie = $state<PaquetVerifie | null>(null);
@@ -91,7 +96,7 @@
     verifie = null;
     if (problemeMdp) throw new Error(problemeMdp);
     const version = info?.prochaine_version ?? 1;
-    let chemin = await save({ title: "Enregistrer le paquet", filters: FILTRE_PAQUET, defaultPath: `qcm-${typePaquet}-v${version}.qcmp` });
+    let chemin = await save({ title: "Enregistrer le paquet", filters: FILTRE_PAQUET, defaultPath: proposer(dossiers.dossier_paquets, `qcm-${typePaquet}-v${version}.qcmp`) });
     if (!chemin) return;
     if (!chemin.toLowerCase().endsWith(".qcmp")) chemin += ".qcmp";
     const ligne = await paquets.exporter({
@@ -104,6 +109,7 @@
         duree_minutes: chrono ? minutes : null,
         afficher_corrige: !examen && afficherCorrige,
       },
+      type_questions: examen ? typeImpose : null,
       mot_de_passe: motDePasse,
     });
     motDePasse = confirmation = "";
@@ -112,7 +118,7 @@
 
   const verifier = () => action(async () => {
     verifie = null;
-    const chemin = await open({ title: "Vérifier un paquet", filters: FILTRE_PAQUET, multiple: false });
+    const chemin = await open({ title: "Vérifier un paquet", filters: FILTRE_PAQUET, multiple: false, defaultPath: proposer(dossiers.dossier_paquets) });
     if (typeof chemin !== "string") return;
     verifie = await paquets.verifier(chemin, mdpVerif);
     mdpVerif = "";
@@ -122,6 +128,7 @@
 
   const corrigerCopies = () => action(async () => {
     const choix = await open({
+      defaultPath: proposer(dossiers.dossier_paquets),
       title: "Copies d'examen à corriger",
       filters: [{ name: "Copie d'examen", extensions: ["qcmr"] }],
       multiple: true,
@@ -141,6 +148,12 @@
   {#if info}
     <section class="carte">
       <h2>Exporter un paquet</h2>
+      {#if bases.length > 1}
+        <p class="discret">
+          Le paquet réunit les questions des {bases.length} bases ouvertes. Son numéro et son corrigé sont retenus dans la base de
+          travail, {travail?.nom} : gardez-la pour corriger les copies.
+        </p>
+      {/if}
       <form onsubmit={(e) => { e.preventDefault(); exporter(); }}>
         <fieldset>
           <legend>Type</legend>
@@ -166,10 +179,18 @@
           <legend>Correction et chronomètre</legend>
           {#if examen}
             <p class="discret">Examen : correction à la fin, sans corrigé ; les réponses sont enregistrées dans une copie chiffrée.</p>
+            <label>Type de questions
+              <select bind:value={typeImpose}>
+                <option value={null}>Toutes</option>
+                <option value="unique">Réponse unique seulement</option>
+                <option value="multiple">Réponses multiples seulement</option>
+              </select>
+            </label>
           {:else}
             <label class="choix"><input type="radio" bind:group={mode} value="immediate" /> Immédiate : juste ou faux après chaque question</label>
             <label class="choix"><input type="radio" bind:group={mode} value="fin" /> À la fin : résultat après la remise de la série</label>
             <label class="choix"><input type="checkbox" bind:checked={afficherCorrige} /> Montrer les bonnes réponses et les explications</label>
+            <p class="discret">Le candidat choisit lui-même le type de questions de chaque série.</p>
           {/if}
           <label class="choix">
             <input type="checkbox" bind:checked={chrono} /> Limiter la durée d'une série à
@@ -218,7 +239,7 @@
         <dt>Domaines</dt><dd>{verifie.domaines.map((d) => `${d.nom} (${d.questions})`).join(", ")}</dd>
         <dt>Correction</dt>
         <dd>
-          {verifie.reglages.mode === "immediate" ? "immédiate" : "à la fin"}{verifie.reglages.afficher_corrige ? ", avec corrigé" : ", sans corrigé"}{verifie.reglages.duree_minutes ? `, ${verifie.reglages.duree_minutes} min par série` : ", sans chronomètre"}
+          {verifie.type_impose ? (verifie.type_impose === "unique" ? "réponse unique seulement, " : "réponses multiples seulement, ") : ""}{verifie.reglages.mode === "immediate" ? "immédiate" : "à la fin"}{verifie.reglages.afficher_corrige ? ", avec corrigé" : ", sans corrigé"}{verifie.reglages.duree_minutes ? `, ${verifie.reglages.duree_minutes} min par série` : ", sans chronomètre"}
         </dd>
       </dl>
     </section>
@@ -261,7 +282,7 @@
   <section class="carte">
     <h2>Paquets exportés</h2>
     {#if historique.length === 0}
-      <p class="discret">Aucun paquet exporté depuis cette base.</p>
+      <p class="discret">Aucun paquet exporté depuis la base de travail.</p>
     {:else}
       <table>
         <thead><tr><th>N°</th><th>Type</th><th>Date</th><th>Questions</th><th>Empreinte du fichier</th></tr></thead>

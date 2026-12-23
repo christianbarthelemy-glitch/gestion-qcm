@@ -128,6 +128,12 @@ pub struct ResumeDto {
     pub modifie_le: String,
     pub nb_reponses: usize,
     pub nb_images: usize,
+    /// Nom du fichier de la base qui contient la question.
+    pub base: String,
+    /// Numéro de cette base.
+    pub base_uid: i64,
+    /// Textes des propositions, pour la recherche.
+    pub propositions: Vec<String>,
 }
 
 impl From<ResumeQuestion> for ResumeDto {
@@ -142,6 +148,9 @@ impl From<ResumeQuestion> for ResumeDto {
             modifie_le: r.modifie_le,
             nb_reponses: r.nb_reponses,
             nb_images: r.nb_images,
+            base: String::new(),
+            base_uid: 0,
+            propositions: Vec::new(),
         }
     }
 }
@@ -162,6 +171,7 @@ impl From<FiltreDto> for FiltreQuestions {
             niveau_min: f.niveau_min,
             niveau_max: f.niveau_max,
             actives_seulement: f.actives_seulement,
+            type_question: None,
         }
     }
 }

@@ -5,18 +5,20 @@
 //! propositions : `q3_42` est la question n° 3 (identifiant 42 dans la base) ; une
 //! proposition est `r57`. La lecture n'a donc besoin d'aucune autre information.
 
-mod metriques;
+mod polices;
 mod texte;
 
 use std::collections::BTreeMap;
 
 use image::{GenericImageView, ImageFormat};
 use miniz_oxide::deflate::{compress_to_vec_zlib, CompressionLevel};
-use pdf_writer::types::{AnnotationFlags, FieldFlags, FieldType};
+use pdf_writer::types::{AnnotationFlags, FieldFlags, FieldType, FontFlags};
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 use qcm_core::{FormatImage, Image, Question, TypeQuestion};
 
-use texte::{couper, largeur, winansi};
+use polices::police;
+use polices::Style;
+use texte::{blocs, couper, largeur, winansi};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ErreurPdf {
@@ -57,6 +59,9 @@ const COTE_CASE: f32 = 11.0;
 
 const POLICE: Name = Name(b"F1");
 const POLICE_GRAS: Name = Name(b"F2");
+const POLICE_CODE: Name = Name(b"F3");
+/// Taille du code par rapport au texte qui l'entoure.
+const ECHELLE_CODE: f32 = 0.88;
 
 const VERT: (f32, f32, f32) = (0.12, 0.48, 0.27);
 
@@ -139,23 +144,67 @@ impl Document {
         }
     }
 
-    fn ecrire_ligne(&mut self, x: f32, y: f32, octets: &[u8], taille: f32, gras: bool) {
+    fn ecrire_ligne(&mut self, x: f32, y: f32, octets: &[u8], taille: f32, style: Style) {
         let c = self.contenu();
         c.begin_text();
-        c.set_font(if gras { POLICE_GRAS } else { POLICE }, taille);
+        let nom = match style {
+            Style::Normal => POLICE,
+            Style::Gras => POLICE_GRAS,
+            Style::Code => POLICE_CODE,
+        };
+        c.set_font(nom, taille);
         c.next_line(x, y);
         c.show(Str(octets));
         c.end_text();
     }
 
     /// Écrit un paragraphe à partir de `self.y` et descend d'autant.
-    fn paragraphe(&mut self, x: f32, largeur_max: f32, texte: &str, taille: f32, gras: bool) {
-        for ligne in couper(texte, largeur_max, taille, gras) {
+    fn paragraphe(&mut self, x: f32, largeur_max: f32, texte: &str, taille: f32, style: Style) {
+        for ligne in couper(texte, largeur_max, taille, style) {
             self.place(INTERLIGNE);
             let y = self.y - taille;
-            self.ecrire_ligne(x, y, &ligne, taille, gras);
+            self.ecrire_ligne(x, y, &ligne, taille, style);
             self.y -= taille * 1.3;
         }
+    }
+
+    /// Écrit un texte saisi dans le Concepteur : ses paragraphes, le code en chasse fixe.
+    fn texte(&mut self, x: f32, largeur_max: f32, texte: &str, taille: f32, gras: bool) {
+        for (i, bloc) in blocs(texte).iter().enumerate() {
+            if i > 0 {
+                self.y -= taille * 0.5;
+            }
+            if bloc.code {
+                self.paragraphe(
+                    x,
+                    largeur_max,
+                    &bloc.texte,
+                    taille * ECHELLE_CODE,
+                    Style::Code,
+                );
+                self.y -= 2.0;
+            } else {
+                let style = if gras { Style::Gras } else { Style::Normal };
+                self.paragraphe(x, largeur_max, &bloc.texte, taille, style);
+            }
+        }
+    }
+
+    /// Nombre de lignes qu'occupera un texte écrit par [`Document::texte`].
+    fn nombre_lignes(texte: &str, largeur_max: f32, taille: f32, gras: bool) -> usize {
+        blocs(texte)
+            .iter()
+            .map(|b| {
+                let (t, style) = if b.code {
+                    (taille * ECHELLE_CODE, Style::Code)
+                } else if gras {
+                    (taille, Style::Gras)
+                } else {
+                    (taille, Style::Normal)
+                };
+                couper(&b.texte, largeur_max, t, style).len()
+            })
+            .sum()
     }
 
     fn gris(&mut self, g: f32) {
@@ -400,7 +449,7 @@ impl Document {
                 LARGEUR_PAGE - MARGE - x_texte,
                 &en_tete.organisme,
                 12.0,
-                true,
+                Style::Gras,
             );
         }
         self.gris(0.0);
@@ -410,7 +459,13 @@ impl Document {
             en_tete.titre.clone()
         };
         if !titre.trim().is_empty() {
-            self.paragraphe(x_texte, LARGEUR_PAGE - MARGE - x_texte, &titre, 16.0, true);
+            self.paragraphe(
+                x_texte,
+                LARGEUR_PAGE - MARGE - x_texte,
+                &titre,
+                16.0,
+                Style::Gras,
+            );
         }
         self.y = self.y.min(bas_logo) - 10.0;
 
@@ -423,8 +478,8 @@ impl Document {
                 ("Date :", "date", 70.0),
             ] {
                 let o = winansi(libelle);
-                self.ecrire_ligne(x, y, &o, TAILLE, true);
-                x += largeur(&o, TAILLE, true) + 6.0;
+                self.ecrire_ligne(x, y, &o, TAILLE, Style::Gras);
+                x += largeur(&o, TAILLE, Style::Gras) + 6.0;
                 self.champ_texte(nom, x, y, l);
                 x += l + 18.0;
             }
@@ -437,7 +492,7 @@ impl Document {
                 LARGEUR_PAGE - 2.0 * MARGE,
                 &en_tete.consignes,
                 10.0,
-                false,
+                Style::Normal,
             );
             self.gris(0.0);
         }
@@ -445,7 +500,7 @@ impl Document {
         let y = self.y - 10.0;
         if corrige {
             let o = winansi("Les bonnes réponses sont cochées en vert.");
-            self.ecrire_ligne(MARGE, y, &o, 9.0, false);
+            self.ecrire_ligne(MARGE, y, &o, 9.0, Style::Normal);
         } else {
             // Symboles dessinés, faute de glyphe dans la police standard.
             let mut x = MARGE;
@@ -455,8 +510,8 @@ impl Document {
             ] {
                 self.case(x, y - 1.5, rond, false);
                 let o = winansi(texte);
-                self.ecrire_ligne(x + COTE_CASE + 5.0, y, &o, 9.0, false);
-                x += COTE_CASE + 5.0 + largeur(&o, 9.0, false) + 24.0;
+                self.ecrire_ligne(x + COTE_CASE + 5.0, y, &o, 9.0, Style::Normal);
+                x += COTE_CASE + 5.0 + largeur(&o, 9.0, Style::Normal) + 24.0;
             }
         }
         self.gris(0.0);
@@ -479,13 +534,13 @@ impl Document {
     fn question(&mut self, n: usize, q: &Question, corrige: bool) -> Result<(), ErreurPdf> {
         let id = q.id.ok_or(ErreurPdf::QuestionSansIdentifiant(n))?;
         let unique = q.type_question == TypeQuestion::Unique;
-        let lignes = couper(&q.enonce, LARGEUR_PAGE - MARGE - X_ENONCE, TAILLE, true);
-        // L'énoncé et la première proposition restent sur la même page.
-        self.place(lignes.len() as f32 * INTERLIGNE + 2.0 * INTERLIGNE + 12.0);
+        let lignes = Self::nombre_lignes(&q.enonce, LARGEUR_PAGE - MARGE - X_ENONCE, TAILLE, true);
+        // L'énoncé et la première proposition restent sur la même page (sauf énoncé très long).
+        self.place((lignes as f32 * INTERLIGNE + 2.0 * INTERLIGNE + 12.0).min(HAUTEUR_PAGE / 2.0));
         let numero = winansi(&format!("{n}."));
         let y = self.y - TAILLE;
-        self.ecrire_ligne(MARGE, y, &numero, TAILLE, true);
-        self.paragraphe(
+        self.ecrire_ligne(MARGE, y, &numero, TAILLE, Style::Gras);
+        self.texte(
             X_ENONCE,
             LARGEUR_PAGE - MARGE - X_ENONCE,
             &q.enonce,
@@ -502,7 +557,7 @@ impl Document {
                 "Plusieurs réponses possibles."
             },
             8.5,
-            false,
+            Style::Normal,
         );
         self.gris(0.0);
         for image in &q.images {
@@ -514,13 +569,13 @@ impl Document {
         let mut boutons = Vec::new();
         for (i, r) in q.reponses.iter().enumerate() {
             let rid = r.id.ok_or(ErreurPdf::QuestionSansIdentifiant(n))?;
-            let lignes = couper(
+            let lignes = Self::nombre_lignes(
                 &r.texte,
                 LARGEUR_PAGE - MARGE - X_PROPOSITION,
                 TAILLE,
                 corrige && r.correcte,
             );
-            self.place(lignes.len().max(1) as f32 * INTERLIGNE + 4.0);
+            self.place((lignes.max(1) as f32 * INTERLIGNE + 4.0).min(HAUTEUR_PAGE / 2.0));
             let y_case = self.y - TAILLE + 0.5 - 1.5;
             if corrige {
                 self.case(X_CASE, y_case, unique, r.correcte);
@@ -539,11 +594,11 @@ impl Document {
             if bonne {
                 self.couleur(VERT);
             }
-            self.ecrire_ligne(X_LETTRE, y, &lettre, TAILLE, true);
+            self.ecrire_ligne(X_LETTRE, y, &lettre, TAILLE, Style::Gras);
             if r.texte.trim().is_empty() {
                 self.y -= TAILLE * 1.3;
             } else {
-                self.paragraphe(
+                self.texte(
                     X_PROPOSITION,
                     LARGEUR_PAGE - MARGE - X_PROPOSITION,
                     &r.texte,
@@ -571,7 +626,7 @@ impl Document {
         if corrige {
             if let Some(explication) = q.explication.as_deref().filter(|e| !e.trim().is_empty()) {
                 self.gris(0.3);
-                self.paragraphe(
+                self.texte(
                     X_ENONCE,
                     LARGEUR_PAGE - MARGE - X_ENONCE,
                     &format!("Explication : {explication}"),
@@ -587,11 +642,50 @@ impl Document {
 
     // ------------------------------------------------------------------ fin
 
+    /// Écrit une police TrueType intégrée (fichier complet, compressé) en codage WinAnsi.
+    fn police_integree(&mut self, id: Ref, style: Style) {
+        let p = police(style);
+        let id_descripteur = self.reference();
+        let id_fichier = self.reference();
+        let compresse = compress_to_vec_zlib(p.donnees, CompressionLevel::BestCompression as u8);
+        self.pdf
+            .stream(id_fichier, &compresse)
+            .filter(Filter::FlateDecode)
+            .pair(Name(b"Length1"), p.donnees.len() as i32);
+        self.pdf
+            .font_descriptor(id_descripteur)
+            .name(Name(p.nom.as_bytes()))
+            .flags(if style == Style::Code {
+                FontFlags::NON_SYMBOLIC | FontFlags::FIXED_PITCH
+            } else {
+                FontFlags::NON_SYMBOLIC
+            })
+            .bbox(Rect::new(p.boite[0], p.boite[1], p.boite[2], p.boite[3]))
+            .italic_angle(0.0)
+            .ascent(p.ascendante)
+            .descent(p.descendante)
+            .cap_height(p.hauteur_capitales)
+            .stem_v(if style == Style::Gras { 140.0 } else { 80.0 })
+            .font_file2(id_fichier);
+        let mut dict = self.pdf.indirect(id).dict();
+        dict.pair(Name(b"Type"), Name(b"Font"));
+        dict.pair(Name(b"Subtype"), Name(b"TrueType"));
+        dict.pair(Name(b"BaseFont"), Name(p.nom.as_bytes()));
+        dict.pair(Name(b"FirstChar"), 32);
+        dict.pair(Name(b"LastChar"), 255);
+        dict.insert(Name(b"Widths"))
+            .array()
+            .items(p.largeurs[32..].iter().map(|&l| f32::from(l)));
+        dict.pair(Name(b"FontDescriptor"), id_descripteur);
+        dict.pair(Name(b"Encoding"), Name(b"WinAnsiEncoding"));
+    }
+
     fn terminer(mut self, en_tete: &EnTete, formulaire: bool) -> Vec<u8> {
         let catalogue = Ref::new(1);
         let arbre = Ref::new(2);
         let police = Ref::new(6);
         let police_gras = Ref::new(7);
+        let police_code = Ref::new(9);
         let info = Ref::new(8);
         let total = self.pages.len();
         let pied = winansi(
@@ -613,7 +707,7 @@ impl Document {
             for (x, texte) in [
                 (MARGE, pied.as_slice()),
                 (
-                    LARGEUR_PAGE - MARGE - largeur(&numero, 8.0, false),
+                    LARGEUR_PAGE - MARGE - largeur(&numero, 8.0, Style::Normal),
                     numero.as_slice(),
                 ),
             ] {
@@ -633,7 +727,8 @@ impl Document {
             ressources
                 .fonts()
                 .pair(POLICE, police)
-                .pair(POLICE_GRAS, police_gras);
+                .pair(POLICE_GRAS, police_gras)
+                .pair(POLICE_CODE, police_code);
             ressources
                 .x_objects()
                 .pairs(page.images.iter().map(|(n, r)| (Name(n.as_bytes()), *r)));
@@ -644,14 +739,11 @@ impl Document {
             p.finish();
         }
         self.pdf.pages(arbre).kids(ids).count(total as i32);
-        for (id, nom) in [
-            (police, &b"Helvetica"[..]),
-            (police_gras, b"Helvetica-Bold"),
-        ] {
-            self.pdf
-                .type1_font(id)
-                .base_font(Name(nom))
-                .encoding_predefined(Name(b"WinAnsiEncoding"));
+        for (id, style) in [police, police_gras, police_code]
+            .into_iter()
+            .zip(Style::TOUS)
+        {
+            self.police_integree(id, style);
         }
         let mut cat = self.pdf.catalog(catalogue);
         cat.pages(arbre);

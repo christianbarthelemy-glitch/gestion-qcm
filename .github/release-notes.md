@@ -1,9 +1,22 @@
+## Correction de la version 0.3.1
+
+- **Linux** : la barre de défilement ne recouvre plus les boutons placés au bord des listes. La croix **×** qui ferme une base réagit de nouveau quand beaucoup de bases sont ouvertes.
+
+## Nouveautés de la version 0.3
+
+- **Filtres de la liste des questions** dans le Concepteur : par domaine, par base et par niveau (un ou plusieurs), à combiner librement.
+- **Recherche par mots clés** dans l'énoncé, les propositions ou les deux : un espace veut dire ET, `|` veut dire OU, et les guillemets cherchent une expression exacte. Exemple : `boucle while | "pour chaque"`.
+- **Mots clés interdits** : un second champ, écrit de la même façon, masque les questions qui les contiennent.
+- **Réglage** : le signe `|` peut être remplacé par `;`, `,` ou `/`.
+
+Les bases de questions et les paquets de la version 0.2 restent compatibles.
+
 ## Windows (10 et 11)
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM Concepteur_0.1.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
-| `QCM Candidat_0.1.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
+| `QCM Concepteur_0.3.1_x64-setup.exe` | Les formateurs qui rédigent les questions |
+| `QCM Candidat_0.3.1_x64-setup.exe` | Les postes des candidats (sans Internet) |
 
 Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléchargement pendant l'installation.
 
@@ -22,5 +35,9 @@ Chaque fichier existe pour le Concepteur et pour le Candidat. Après l'installat
 - Concepteur : questions par domaine et par niveau, images, bilan, essai « comme un candidat », sujets PDF à remplir et leur correction, export de paquets chiffrés.
 - Candidat : séries tirées au hasard (domaine, niveaux, nombre de questions), entraînement ou examen, chronomètre, historique.
 - Paquets protégés par un mot de passe choisi à l'export et saisi une fois par le formateur sur chaque poste. Les copies d'examen sont chiffrées et corrigées dans le Concepteur.
+- Séries d'un seul type de questions : toutes, réponse unique seulement ou réponses multiples seulement. Le candidat choisit en entraînement ; le Concepteur l'impose dans un paquet d'examen.
+- Réglages du Concepteur (roue dentée) : en-tête des PDF, base ouverte, dossiers par défaut, fusion de plusieurs bases en une nouvelle, division d'une base par domaine ou par sélection.
+- Sujets PDF avec polices intégrées (Liberation Sans) : affichage identique sur tous les postes.
+- Sous Windows, installation sans compte administrateur, pour le compte Windows qui lance l'installeur. Sur un poste à plusieurs comptes, installez le Candidat sous chaque compte qui doit l'utiliser ; le paquet installé, lui, est commun à tous les comptes.
 
 Les installeurs ne sont pas signés numériquement : Windows peut afficher « Windows a protégé votre ordinateur ». Cliquez sur « Informations complémentaires » puis « Exécuter quand même ».

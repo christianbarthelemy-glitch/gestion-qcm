@@ -5,6 +5,17 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type TypeQuestion = "unique" | "multiple";
 
+/** Choix du type de questions d'une série ; `null` : les deux types mélangés. */
+export type ChoixType = TypeQuestion | null;
+
+export interface Critere {
+  domaine_id: number;
+  niveau_min: number;
+  niveau_max: number;
+  nombre: number;
+  type_question: ChoixType;
+}
+
 export interface ImageQcm {
   id: number | null;
   nom: string;

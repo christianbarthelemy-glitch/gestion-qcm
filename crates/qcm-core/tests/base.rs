@@ -63,6 +63,10 @@ fn cycle_complet_d_une_question_avec_images() {
         (id, 3, 2)
     );
     assert!(resume.active);
+    assert_eq!(
+        base.textes_propositions().unwrap()[&id],
+        ["HTTP", "DNS (requête standard)", "SMTP"]
+    );
     let lue = base.question(id).unwrap();
     assert_eq!(lue.id, Some(id));
     assert_eq!(lue.enonce, question.enonce);
@@ -194,8 +198,9 @@ fn serie_par_domaine_et_tranche_de_niveaux_sans_doublon() {
         niveau_min: 1,
         niveau_max: 3,
         nombre: 10,
+        type_question: None,
     };
-    assert_eq!(base.compter_disponibles(reseaux, 1, 3).unwrap(), 12);
+    assert_eq!(base.compter_disponibles(reseaux, 1, 3, None).unwrap(), 12);
 
     let mut rng = StdRng::seed_from_u64(7);
     for _ in 0..30 {
@@ -218,6 +223,7 @@ fn serie_plafonnee_au_nombre_disponible() {
         niveau_min: 1,
         niveau_max: 3,
         nombre: 4,
+        type_question: None,
     };
     assert!(matches!(
         base.tirer_serie(&critere, &mut rng),
@@ -237,7 +243,7 @@ fn serie_plafonnee_au_nombre_disponible() {
         )
         .unwrap();
     assert_eq!(tout.len(), 3);
-    assert_eq!(base.compter_disponibles(reseaux, 4, 4).unwrap(), 4);
+    assert_eq!(base.compter_disponibles(reseaux, 4, 4, None).unwrap(), 4);
 }
 
 #[test]
@@ -250,7 +256,7 @@ fn les_questions_desactivees_ne_sont_pas_tirees() {
         })
         .unwrap();
     base.definir_active(ids[0], false).unwrap();
-    assert_eq!(base.compter_disponibles(securite, 1, 1).unwrap(), 2);
+    assert_eq!(base.compter_disponibles(securite, 1, 1, None).unwrap(), 2);
 
     let mut rng = StdRng::seed_from_u64(9);
     for _ in 0..20 {
@@ -261,6 +267,7 @@ fn les_questions_desactivees_ne_sont_pas_tirees() {
                     niveau_min: 1,
                     niveau_max: 1,
                     nombre: 2,
+                    type_question: None,
                 },
                 &mut rng,
             )
@@ -385,4 +392,62 @@ fn une_base_en_version_1_est_mise_a_jour() {
     assert_eq!(base.prochaine_version().unwrap(), 2);
     drop(base);
     std::fs::remove_dir_all(dossier).unwrap();
+}
+
+#[test]
+fn serie_d_un_seul_type_de_questions() {
+    let (mut base, _, securite) = base_de_test();
+    for n in 0..2 {
+        base.creer_question(&Question::nouvelle(
+            securite,
+            1,
+            TypeQuestion::Multiple,
+            format!("M{n}"),
+            vec![
+                Reponse::texte("a", true),
+                Reponse::texte("b", true),
+                Reponse::texte("c", false),
+            ],
+        ))
+        .unwrap();
+    }
+    assert_eq!(base.compter_disponibles(securite, 1, 1, None).unwrap(), 5);
+    assert_eq!(
+        base.compter_disponibles(securite, 1, 1, Some(TypeQuestion::Unique))
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        base.compter_disponibles(securite, 1, 1, Some(TypeQuestion::Multiple))
+            .unwrap(),
+        2
+    );
+    let critere = CritereSerie {
+        domaine_id: securite,
+        niveau_min: 1,
+        niveau_max: 1,
+        nombre: 2,
+        type_question: Some(TypeQuestion::Multiple),
+    };
+    let mut rng = StdRng::seed_from_u64(10);
+    for _ in 0..10 {
+        let serie = base.tirer_serie(&critere, &mut rng).unwrap();
+        assert!(serie
+            .iter()
+            .all(|q| q.type_question == TypeQuestion::Multiple));
+    }
+    // Pas assez de questions de ce type : refusé, jamais complété par l'autre type.
+    assert!(matches!(
+        base.tirer_serie(
+            &CritereSerie {
+                nombre: 3,
+                ..critere
+            },
+            &mut rng
+        ),
+        Err(Erreur::Tirage(ErreurTirage::PasAssezDeQuestions {
+            demandees: 3,
+            disponibles: 2
+        }))
+    ));
 }

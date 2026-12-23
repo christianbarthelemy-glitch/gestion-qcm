@@ -120,6 +120,9 @@ pub struct CritereDto {
     pub niveau_min: u32,
     pub niveau_max: u32,
     pub nombre: usize,
+    /// Absent ou `null` : les deux types de questions.
+    #[serde(default)]
+    pub type_question: Option<TypeDto>,
 }
 
 impl From<CritereDto> for CritereSerie {
@@ -129,6 +132,7 @@ impl From<CritereDto> for CritereSerie {
             niveau_min: c.niveau_min,
             niveau_max: c.niveau_max,
             nombre: c.nombre,
+            type_question: c.type_question.map(Into::into),
         }
     }
 }
