@@ -50,7 +50,15 @@ def absent(texte):
 
 
 def toucher(texte, delai=20):
-    trouver(texte, delai).click()
+    # Pendant une animation, l'élément trouvé peut disparaître avant d'être touché.
+    for reste in (2, 1, 0):
+        try:
+            trouver(texte, delai).click()
+            break
+        except (u2.exceptions.RPCError, u2.exceptions.UiObjectNotFoundError):
+            if reste == 0:
+                raise
+            time.sleep(1)
     time.sleep(0.7)
 
 
@@ -76,26 +84,34 @@ def valider_mot_de_passe(mot_de_passe):
 
 def installer(bouton, fichier, mot_de_passe):
     toucher(bouton)
-    if d(textContains=fichier).wait(timeout=5):
-        d(textContains=fichier).click()
-    else:
-        d(description="Show roots").click()
-        d(text="Downloads").click()
-        toucher(fichier)
+    if not d(textContains=fichier).wait(timeout=5):
+        # Sur une tablette, la liste des emplacements est déjà affichée.
+        if d(description="Show roots").exists:
+            d(description="Show roots").click()
+            time.sleep(1.5)
+        toucher("Downloads")
+    toucher(fichier)
     trouver("Mot de passe du paquet")
     valider_mot_de_passe(mot_de_passe)
 
 
 def repondre():
-    """Répond juste aux deux questions, tirées dans un ordre quelconque."""
-    for i in range(2):
-        trouver(f"Question {i + 1} sur 2")
-        if absent("Quel appareil"):
-            toucher("Il affiche trois lignes")
-            toucher("Il commence à zéro")
-        else:
-            toucher("Un routeur")
-        if i == 0:
+    """Répond juste aux deux questions, tirées dans un ordre quelconque.
+
+    On les reconnaît à leurs propositions : les anciennes WebView ne signalent pas à
+    l'accessibilité les textes modifiés sur place, comme « Question 2 sur 2 ».
+    """
+    questions = [["Un routeur"], ["Il affiche trois lignes", "Il commence à zéro"]]
+    while questions:
+        presente = None
+        fin = time.time() + 20
+        while presente is None:
+            assert time.time() < fin, "aucune question à l'écran"
+            presente = next((q for q in questions if not absent(q[0])), None)
+        for bonne in presente:
+            toucher(bonne)
+        questions.remove(presente)
+        if questions:
             toucher("Suivante")
 
 
@@ -173,6 +189,8 @@ def essai():
 outil("creer", "/tmp/essai")
 adb("uninstall", APPLI, verifier=False)
 adb("install", APK)
+# La mémoire partagée n'est montée que quelques secondes après le démarrage de l'appareil.
+adb("shell", "for i in $(seq 60); do [ -d /sdcard/Download ] && break; sleep 1; done")
 adb("shell", "rm -rf '/sdcard/Documents/Copies QCM'")
 for paquet in ("entrainement", "examen"):
     adb("push", f"/tmp/essai/{paquet}.qcmp", "/sdcard/Download/")
