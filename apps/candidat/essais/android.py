@@ -90,7 +90,13 @@ def installer(bouton, fichier, mot_de_passe):
             d(description="Show roots").click()
             time.sleep(1.5)
         toucher("Downloads")
+    # La liste se réorganise pendant son chargement : un toucher peut tomber à côté.
     toucher(fichier)
+    for _ in range(5):
+        if d(textContains="Mot de passe du paquet").wait(timeout=4):
+            break
+        if d(textContains=fichier).exists and d.app_current()["package"] != APPLI:
+            toucher(fichier)
     trouver("Mot de passe du paquet")
     valider_mot_de_passe(mot_de_passe)
 
