@@ -24,8 +24,8 @@ export interface InfoPaquet {
 
 export interface Info {
   paquet: InfoPaquet | null;
-  /** Version Android : partage de la copie et bouton « Retour » de l'appareil. */
-  mobile: boolean;
+  /** « android » et « ios » : partage de la copie. */
+  systeme: string;
 }
 
 export interface LigneHistorique {

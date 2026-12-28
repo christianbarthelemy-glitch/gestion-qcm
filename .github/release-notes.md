@@ -1,3 +1,7 @@
+## Nouveautés de la version 0.6
+
+- **Candidat pour iPad** : mêmes paquets, même mot de passe, mêmes copies d'examen que sur les autres appareils, toujours sans Internet.
+
 ## Nouveautés de la version 0.5
 
 - **Modifier plusieurs questions à la fois** dans le Concepteur : cochez des questions dans la liste, ou « Tout sélectionner » après avoir filtré, puis changez leur domaine, leur niveau ou les deux. La modification peut être annulée.
@@ -24,8 +28,8 @@ Les bases de questions et les paquets de la version 0.2 restent compatibles.
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM Concepteur_0.5.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
-| `QCM Candidat_0.5.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
+| `QCM Concepteur_0.6.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
+| `QCM Candidat_0.6.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
 
 Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléchargement pendant l'installation.
 
@@ -41,7 +45,16 @@ Chaque fichier existe pour le Concepteur et pour le Candidat. Après l'installat
 
 ## Android (10 et plus, téléphone et tablette)
 
-Le fichier `QCM.Candidat_0.5.0_android.apk` contient le Candidat seulement. Copiez-le sur l'appareil, touchez-le, puis acceptez l'installation depuis cette source quand Android le demande. Copiez aussi le paquet `.qcmp` : le formateur l'installe avec son mot de passe. Les copies d'examen sont enregistrées dans `Documents/Copies QCM`.
+Le fichier `QCM.Candidat_0.6.0_android.apk` contient le Candidat seulement. Copiez-le sur l'appareil, touchez-le, puis acceptez l'installation depuis cette source quand Android le demande. Copiez aussi le paquet `.qcmp` : le formateur l'installe avec son mot de passe. Les copies d'examen sont enregistrées dans `Documents/Copies QCM`.
+
+## iPad (iPadOS 16.4 et plus)
+
+Le fichier `QCM.Candidat_0.6.0_ipad.ipa` contient le Candidat seulement. Il n'est pas signé : installez-le par câble depuis un ordinateur avec [iloader](https://iloader.app) et un compte Apple. L'application fonctionne un an avec un compte développeur payant, sept jours avec un compte gratuit ; il suffit ensuite de la réinstaller par-dessus, sans la supprimer.
+
+1. Reliez l'iPad à l'ordinateur, touchez « Se fier », puis connectez iloader à votre compte Apple.
+2. Dans iloader, choisissez « Importer IPA » et sélectionnez le fichier.
+3. Sur l'iPad, activez Réglages › Confidentialité et sécurité › Mode développeur ; l'iPad redémarre.
+4. Copiez le paquet `.qcmp` sur l'iPad : le formateur l'installe avec son mot de passe. Les copies d'examen sont dans Fichiers, sous `Sur mon iPad › QCM Candidat › Copies QCM`.
 
 ## Ce que contient cette version
 

@@ -73,8 +73,10 @@
     }
   }
 
-  // Android renvoie une adresse content:// qui ne contient pas toujours le nom du fichier.
+  // Android renvoie une adresse content:// qui ne contient pas toujours le nom du fichier ;
+  // l'iPad, une adresse file:// où les accents et les espaces sont codés.
   function nomFichier(chemin: string): string {
+    if (chemin.startsWith("file:")) return decodeURIComponent(chemin).split("/").pop() ?? chemin;
     if (!chemin.startsWith("content:")) return chemin.split(/[\\/]/).pop() ?? chemin;
     const nom = decodeURIComponent(chemin).split("/").pop() ?? "";
     return nom.endsWith(".qcmp") ? nom : "Fichier choisi";
@@ -89,13 +91,14 @@
     }
   }
 
+  const mobile = $derived(info?.systeme === "android" || info?.systeme === "ios");
   const enSerie = $derived(serie !== null && bilan === null);
 
   // Bouton « Retour » d'Android : il ferme ce qui est ouvert et ne quitte jamais une série sans
   // demander. À l'accueil, le système reprend la main et l'application se ferme normalement.
   let confirmerAbandon = $state(false);
   const retourUtile = $derived(
-    info?.mobile === true && (aide || installation !== null || serie !== null || onglet !== "serie"),
+    info?.systeme === "android" && (aide || installation !== null || serie !== null || onglet !== "serie"),
   );
 
   function retour() {
@@ -122,7 +125,7 @@
   });
 </script>
 
-<div class="application">
+<div class={["application", { ipad: info?.systeme === "ios" }]}>
   <header class="barre">
     <h1>QCM Candidat</h1>
     {#if info?.paquet && !enSerie}
@@ -159,8 +162,8 @@
         <p class="chemin">{bilan.copie}</p>
         <p class="discret">Remettez ce fichier à votre formateur : lui seul peut l'ouvrir et le corriger.</p>
         <div class="boutons centres">
-          {#if info.mobile}<button class="principal" onclick={partagerCopie}>Envoyer la copie…</button>{/if}
-          <button class={{ principal: !info.mobile }} onclick={recommencer}>Terminé</button>
+          {#if mobile}<button class="principal" onclick={partagerCopie}>Envoyer la copie…</button>{/if}
+          <button class={{ principal: !mobile }} onclick={recommencer}>Terminé</button>
         </div>
       </section>
     {:else if serie && bilan}
@@ -172,12 +175,10 @@
     {/if}
   </main>
 
-  {#if info && !enSerie}
+  {#if info?.paquet && !enSerie}
     <footer class="discret">
-      {#if info.paquet}
-        <span>Paquet n° {info.paquet.version} du {info.paquet.cree_le} – {info.paquet.nb_questions} questions</span>
-      {/if}
-      {#if info.paquet}<button onclick={choisirPaquet}>Installer un autre paquet…</button>{/if}
+      <span>Paquet n° {info.paquet.version} du {info.paquet.cree_le} – {info.paquet.nb_questions} questions</span>
+      <button onclick={choisirPaquet}>Installer un autre paquet…</button>
     </footer>
   {/if}
 </div>
@@ -378,5 +379,17 @@
     footer {
       padding: 2px 12px;
     }
+  }
+  /* Barre d'état et barre d'accueil de l'iPad : la page occupe tout l'écran. */
+  .ipad {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+  .ipad .barre {
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+  .ipad footer,
+  .ipad main:last-child {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
   }
 </style>

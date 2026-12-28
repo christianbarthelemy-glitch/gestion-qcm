@@ -311,8 +311,11 @@
     cursor: pointer;
     color: var(--texte);
   }
-  .proposition:hover:not(.verrouillee) {
-    border-color: var(--accent);
+  /* Au doigt, le survol resterait affiché et ferait croire à une réponse choisie. */
+  @media (hover: hover) {
+    .proposition:hover:not(.verrouillee) {
+      border-color: var(--accent);
+    }
   }
   .proposition.choisie {
     background: var(--accent-clair);

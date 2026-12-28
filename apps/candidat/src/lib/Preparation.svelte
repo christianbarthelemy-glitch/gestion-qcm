@@ -66,8 +66,8 @@
       <fieldset>
         <legend>Candidat</legend>
         <div class="ligne">
-          <label>Nom <input bind:value={nom} autocomplete="off" /></label>
-          <label>Prénom <input bind:value={prenom} autocomplete="off" /></label>
+          <label>Nom <input bind:value={nom} autocomplete="off" autocorrect="off" spellcheck="false" /></label>
+          <label>Prénom <input bind:value={prenom} autocomplete="off" autocorrect="off" spellcheck="false" /></label>
         </div>
       </fieldset>
     {/if}

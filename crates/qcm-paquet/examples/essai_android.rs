@@ -1,4 +1,4 @@
-//! Outil des essais Android (.github/workflows/android.yml).
+//! Outil des essais Android et iPad (.github/workflows/android.yml et ipad.yml).
 //!
 //! `creer DOSSIER` : un paquet d'entraînement, un paquet d'examen et leurs corrigés.
 //! `corriger CORRIGE COPIE` : ouvre une copie d'examen comme le Concepteur et affiche le score.

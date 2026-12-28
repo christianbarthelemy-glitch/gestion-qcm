@@ -6,6 +6,8 @@
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(target_os = "ios")]
+mod ios;
 
 use std::fs;
 use std::path::PathBuf;
@@ -48,8 +50,9 @@ struct SerieEnCours {
 struct Etat {
     paquet: Mutex<Option<PaquetOuvert>>,
     serie: Mutex<Option<SerieEnCours>>,
-    /// Android : adresse (content://) de la dernière copie enregistrée, pour la partager.
-    #[cfg(target_os = "android")]
+    /// Dernière copie enregistrée, pour la partager : adresse `content://` sous Android,
+    /// chemin sous iPadOS.
+    #[cfg(mobile)]
     derniere_copie: Mutex<Option<String>>,
 }
 
@@ -122,8 +125,8 @@ struct InfoPaquet {
 #[derive(Serialize)]
 struct Info {
     paquet: Option<InfoPaquet>,
-    /// Version Android : partage de la copie et bouton « Retour » de l'appareil.
-    mobile: bool,
+    /// « windows », « linux », « android » (bouton « Retour ») ou « ios » (bords de l'écran).
+    systeme: &'static str,
 }
 
 fn info_paquet(p: &PaquetOuvert) -> InfoPaquet {
@@ -151,20 +154,20 @@ fn info_paquet(p: &PaquetOuvert) -> InfoPaquet {
 fn info(etat: State<'_, Etat>) -> Reponse<Info> {
     Ok(Info {
         paquet: verrou(&etat.paquet)?.as_ref().map(info_paquet),
-        mobile: cfg!(target_os = "android"),
+        systeme: std::env::consts::OS,
     })
 }
 
 /// Lit le fichier choisi. Sous Android, le sélecteur renvoie une adresse `content://`, que
-/// seul le système sait ouvrir.
+/// seul le système sait ouvrir ; sous iPadOS, une adresse `file://`.
 fn lire_fichier_choisi(app: &AppHandle, chemin: &str) -> std::io::Result<Vec<u8>> {
-    #[cfg(target_os = "android")]
+    #[cfg(mobile)]
     {
         use tauri_plugin_fs::{FilePath, FsExt};
         let fichier: FilePath = chemin.parse().expect("conversion sans échec");
         app.fs().read(fichier)
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(desktop)]
     {
         let _ = app;
         fs::read(chemin)
@@ -407,6 +410,15 @@ fn enregistrer_copie(app: &AppHandle, nom: &str, contenu: &[u8]) -> Reponse<Stri
     let fichier = dossier.join(nom);
     fs::write(&fichier, contenu)
         .map_err(|e| ErreurApi::simple(format!("Impossible d'enregistrer la copie : {e}")))?;
+    // Le vrai chemin ne dirait rien au candidat : il retrouve la copie dans l'app Fichiers.
+    #[cfg(target_os = "ios")]
+    {
+        *verrou(&app.state::<Etat>().derniere_copie)? = Some(fichier.display().to_string());
+        Ok(format!(
+            "Fichiers › Sur mon iPad › QCM Candidat › Copies QCM › {nom}"
+        ))
+    }
+    #[cfg(not(target_os = "ios"))]
     Ok(fichier.display().to_string())
 }
 
@@ -422,23 +434,27 @@ fn enregistrer_copie(app: &AppHandle, nom: &str, contenu: &[u8]) -> Reponse<Stri
     Ok(copie.emplacement)
 }
 
-/// Android : envoie la dernière copie par l'application choisie (messagerie, partage à
-/// proximité, clé USB…).
+/// Android et iPad : envoie la dernière copie par l'application choisie (messagerie, partage à
+/// proximité, AirDrop, clé USB…).
 #[tauri::command(async)]
 fn partager_copie(app: AppHandle) -> Reponse<()> {
-    #[cfg(target_os = "android")]
+    #[cfg(mobile)]
     {
-        let uri = verrou(&app.state::<Etat>().derniere_copie)?
+        let copie = verrou(&app.state::<Etat>().derniere_copie)?
             .clone()
             .ok_or_else(|| ErreurApi::simple("Aucune copie à partager."))?;
-        app.state::<android::Copies<tauri::Wry>>()
-            .partager(&uri)
-            .map_err(|e| ErreurApi::simple(format!("Impossible de partager la copie : {e}")))
+        #[cfg(target_os = "android")]
+        let partage = app.state::<android::Copies<tauri::Wry>>().partager(&copie);
+        #[cfg(target_os = "ios")]
+        let partage = ios::partager(&app, copie);
+        partage.map_err(|e| ErreurApi::simple(format!("Impossible de partager la copie : {e}")))
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(desktop)]
     {
         let _ = app;
-        Err(ErreurApi::simple("Le partage n'existe que sous Android."))
+        Err(ErreurApi::simple(
+            "Le partage n'existe que sous Android et iPad.",
+        ))
     }
 }
 
@@ -536,13 +552,17 @@ fn historique(app: AppHandle) -> Vec<LigneHistorique> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let constructeur = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    #[cfg(mobile)]
+    let constructeur = constructeur.plugin(tauri_plugin_fs::init());
     #[cfg(target_os = "android")]
-    let constructeur = constructeur
-        .plugin(tauri_plugin_fs::init())
-        .plugin(android::init());
+    let constructeur = constructeur.plugin(android::init());
     constructeur
         .manage(Etat::default())
         .setup(|app| {
+            #[cfg(target_os = "ios")]
+            if let Ok(dossier) = dossier_donnees(app.handle()) {
+                ios::exclure_des_sauvegardes(&dossier);
+            }
             let actif = charger_paquet(app.handle());
             *app.state::<Etat>().paquet.lock().expect("état neuf") = actif;
             Ok(())
