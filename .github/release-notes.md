@@ -1,3 +1,8 @@
+## Nouveautés de la version 0.5
+
+- **Candidat pour Android**, sur téléphone et tablette : mêmes paquets, même mot de passe, mêmes copies d'examen que sous Windows et Linux, toujours sans Internet.
+- L'écran du Candidat s'adapte aux petites fenêtres et aux écrans tactiles.
+
 ## Nouveautés de la version 0.4
 
 - **Numéro de question** : dans le Concepteur, chaque question porte son numéro d'ordre dans sa base. Il s'affiche dans la liste, filtrée ou non, et en haut de la question en cours de modification. Supprimer une question renumérote les suivantes, sans gêner la correction des sujets PDF et des copies d'examen déjà produits.
@@ -18,8 +23,8 @@ Les bases de questions et les paquets de la version 0.2 restent compatibles.
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM Concepteur_0.4.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
-| `QCM Candidat_0.4.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
+| `QCM Concepteur_0.5.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
+| `QCM Candidat_0.5.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
 
 Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléchargement pendant l'installation.
 
@@ -32,6 +37,10 @@ Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléch
 | `…_amd64.AppImage` | Toutes les autres : clic droit, « Propriétés », cochez « Autoriser l'exécution comme un programme », puis double-cliquez |
 
 Chaque fichier existe pour le Concepteur et pour le Candidat. Après l'installation, « QCM Concepteur » et « QCM Candidat » apparaissent dans le menu des applications.
+
+## Android (10 et plus, téléphone et tablette)
+
+Le fichier `QCM.Candidat_0.5.0_android.apk` contient le Candidat seulement. Copiez-le sur l'appareil, touchez-le, puis acceptez l'installation depuis cette source quand Android le demande. Copiez aussi le paquet `.qcmp` : le formateur l'installe avec son mot de passe. Les copies d'examen sont enregistrées dans `Documents/Copies QCM`.
 
 ## Ce que contient cette version
 

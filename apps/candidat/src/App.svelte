@@ -1,9 +1,11 @@
 <script lang="ts">
   // Fenêtre du logiciel Candidat.
   import { onMount } from "svelte";
+  import { onBackButtonPress } from "@tauri-apps/api/app";
   import { open } from "@tauri-apps/plugin-dialog";
   import Aide from "@qcm/commun/Aide.svelte";
   import BoutonAide from "@qcm/commun/BoutonAide.svelte";
+  import Confirmation from "@qcm/commun/Confirmation.svelte";
   import Resultat from "@qcm/commun/Resultat.svelte";
   import texteAide from "./aide.md?raw";
   import SerieEnCours from "@qcm/commun/Serie.svelte";
@@ -71,9 +73,53 @@
     }
   }
 
-  const nomFichier = (chemin: string) => chemin.split(/[\\/]/).pop() ?? chemin;
+  // Android renvoie une adresse content:// qui ne contient pas toujours le nom du fichier.
+  function nomFichier(chemin: string): string {
+    if (!chemin.startsWith("content:")) return chemin.split(/[\\/]/).pop() ?? chemin;
+    const nom = decodeURIComponent(chemin).split("/").pop() ?? "";
+    return nom.endsWith(".qcmp") ? nom : "Fichier choisi";
+  }
+
+  async function partagerCopie() {
+    erreur = "";
+    try {
+      await candidat.partagerCopie();
+    } catch (e) {
+      erreur = enErreur(e).message;
+    }
+  }
 
   const enSerie = $derived(serie !== null && bilan === null);
+
+  // Bouton « Retour » d'Android : il ferme ce qui est ouvert et ne quitte jamais une série sans
+  // demander. À l'accueil, le système reprend la main et l'application se ferme normalement.
+  let confirmerAbandon = $state(false);
+  const retourUtile = $derived(
+    info?.mobile === true && (aide || installation !== null || serie !== null || onglet !== "serie"),
+  );
+
+  function retour() {
+    if (document.querySelector("[aria-modal=true]")) {
+      // Aide et confirmations se ferment déjà avec Échap.
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    } else if (installation) {
+      if (!installation.enCours) {
+        installation = null;
+        erreur = "";
+      }
+    } else if (enSerie) {
+      confirmerAbandon = true;
+    } else {
+      recommencer();
+      onglet = "serie";
+    }
+  }
+
+  $effect(() => {
+    if (!retourUtile) return;
+    const ecoute = onBackButtonPress(retour);
+    return () => void ecoute.then((e) => e.unregister());
+  });
 </script>
 
 <div class="application">
@@ -112,7 +158,10 @@
         <p>Vos réponses ont été enregistrées et chiffrées dans le fichier :</p>
         <p class="chemin">{bilan.copie}</p>
         <p class="discret">Remettez ce fichier à votre formateur : lui seul peut l'ouvrir et le corriger.</p>
-        <button class="principal" onclick={recommencer}>Terminé</button>
+        <div class="boutons centres">
+          {#if info.mobile}<button class="principal" onclick={partagerCopie}>Envoyer la copie…</button>{/if}
+          <button class={{ principal: !info.mobile }} onclick={recommencer}>Terminé</button>
+        </div>
       </section>
     {:else if serie && bilan}
       <Resultat {serie} {bilan} onRecommencer={recommencer} />
@@ -132,6 +181,16 @@
     </footer>
   {/if}
 </div>
+
+{#if confirmerAbandon && enSerie}
+  <Confirmation
+    titre="Abandonner la série ?"
+    message="Vos réponses ne seront pas enregistrées."
+    libelle="Abandonner"
+    onConfirmer={() => { confirmerAbandon = false; abandonner(); }}
+    onAnnuler={() => (confirmerAbandon = false)}
+  />
+{/if}
 
 {#if installation}
   <div class="voile">
@@ -242,7 +301,7 @@
     justify-content: center;
   }
   .dialogue {
-    width: 420px;
+    width: min(420px, calc(100vw - 24px));
     padding: 24px;
     display: flex;
     flex-direction: column;
@@ -259,10 +318,65 @@
     justify-content: flex-end;
     gap: 8px;
   }
+  .boutons.centres {
+    justify-content: center;
+    flex-wrap: wrap;
+  }
   .aide {
     margin-left: auto;
   }
   .titre + .aide {
     margin-left: 8px;
+  }
+  @media (max-width: 640px) {
+    .barre {
+      gap: 8px;
+      padding: 6px 12px;
+      flex-wrap: wrap;
+    }
+    .titre {
+      display: none;
+    }
+    .titre + .aide {
+      margin-left: auto;
+    }
+    .onglets {
+      order: 1;
+      width: 100%;
+    }
+    .onglets button {
+      flex: 1;
+    }
+    .bandeau {
+      margin: 8px 8px 0;
+    }
+    main {
+      padding: 8px;
+    }
+    .accueil {
+      margin: 24px auto;
+      padding: 20px 16px;
+    }
+    footer {
+      gap: 8px;
+      padding: 6px 12px;
+    }
+  }
+  /* Téléphone couché pendant une série : la place va à la question. */
+  @media (max-height: 480px) {
+    .barre {
+      padding: 2px 12px;
+    }
+    .accueil {
+      margin: 8px auto;
+      padding: 16px;
+    }
+    main {
+      padding: 6px 12px;
+      overflow-y: auto;
+    }
+    footer {
+      padding: 2px 12px;
+    }
   }
 </style>

@@ -123,4 +123,19 @@
   .contenu :global(th) {
     background: var(--fond, #f3f4f6);
   }
+  @media (max-width: 640px), (max-height: 480px) {
+    .fenetre {
+      width: 100vw;
+      height: 100vh;
+      border: none;
+      border-radius: 0;
+    }
+    header {
+      padding: 10px 14px;
+    }
+    .contenu {
+      padding: 4px 14px 20px;
+      overflow-wrap: anywhere;
+    }
+  }
 </style>

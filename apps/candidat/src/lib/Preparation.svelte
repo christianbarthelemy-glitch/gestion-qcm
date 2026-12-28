@@ -146,6 +146,7 @@
   }
   .ligne {
     display: flex;
+    flex-wrap: wrap;
     gap: 16px;
   }
   .court {
@@ -156,5 +157,25 @@
   }
   p.erreur {
     margin: 0;
+  }
+  @media (max-width: 640px) {
+    section {
+      padding: 14px 12px;
+    }
+    fieldset {
+      padding: 10px 12px 12px;
+      min-width: 0;
+    }
+    label,
+    form :global(label) {
+      flex-wrap: wrap;
+    }
+    select,
+    input:not(.court) {
+      max-width: 100%;
+    }
+    button.principal {
+      width: 100%;
+    }
   }
 </style>

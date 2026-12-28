@@ -161,3 +161,24 @@ label {
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--discret);
 }
+
+/* Écran tactile (téléphone, tablette) : texte plus grand et cibles d'au moins 44 px. */
+@media (pointer: coarse) {
+  :root {
+    font-size: 16px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  input:not([type="radio"], [type="checkbox"]),
+  select {
+    min-height: 44px;
+  }
+
+  input[type="radio"],
+  input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+}

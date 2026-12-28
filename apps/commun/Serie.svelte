@@ -30,6 +30,7 @@
   let erreur = $state("");
   let enCours = $state(false);
   let boiteRetour = $state<HTMLDivElement>();
+  let progression = $state<HTMLDivElement>();
   let minuteur: ReturnType<typeof setInterval> | undefined;
 
   const question = $derived(serie.questions[index]);
@@ -49,6 +50,11 @@
     }
   });
   onDestroy(() => clearInterval(minuteur));
+
+  // Sur téléphone, les numéros tiennent sur une ligne qui défile : la question courante reste visible.
+  $effect(() => {
+    progression?.children[index]?.scrollIntoView({ block: "nearest", inline: "center" });
+  });
 
   async function basculer(id: number) {
     if (verrouillee) return;
@@ -123,7 +129,7 @@
     <button onclick={onAbandon}>Abandonner</button>
   </header>
 
-  <div class="progression" aria-hidden="true">
+  <div class="progression" aria-hidden="true" bind:this={progression}>
     {#each serie.questions as _, i}
       <button
         class={[
@@ -364,5 +370,55 @@
   }
   footer button:first-child {
     margin-right: auto;
+  }
+  @media (pointer: coarse) {
+    .point {
+      min-width: 40px;
+      min-height: 36px;
+      font-size: 14px;
+    }
+  }
+  /* Téléphone, debout ou couché : tout défile ensemble, seuls les boutons du bas restent en place. */
+  @media (max-width: 640px), (max-height: 480px) {
+    section {
+      padding: 12px 12px 0;
+      gap: 10px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    header {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .progression {
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .point {
+      flex-shrink: 0;
+    }
+    article {
+      overflow-y: visible;
+      flex: 1 0 auto;
+    }
+    .contenu img {
+      max-width: 100%;
+    }
+    footer {
+      position: sticky;
+      bottom: 0;
+      background: var(--surface);
+      padding: 8px 0;
+    }
+  }
+  @media (max-width: 640px) {
+    footer {
+      flex-wrap: wrap;
+    }
+    footer button {
+      flex: 1 1 40%;
+    }
   }
 </style>

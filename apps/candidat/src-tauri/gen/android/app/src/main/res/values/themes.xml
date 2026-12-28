@@ -1,0 +1,6 @@
+<resources>
+    <!-- L'interface n'existe qu'en clair : pas de variante nuit, pour garder des barres système lisibles. -->
+    <style name="Theme.qcm_candidat" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+</resources>

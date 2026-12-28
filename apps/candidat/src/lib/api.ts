@@ -24,6 +24,8 @@ export interface InfoPaquet {
 
 export interface Info {
   paquet: InfoPaquet | null;
+  /** Version Android : partage de la copie et bouton « Retour » de l'appareil. */
+  mobile: boolean;
 }
 
 export interface LigneHistorique {
@@ -44,5 +46,6 @@ export const candidat = {
     invoke<number>("disponibles", { domaineId, niveauMin, niveauMax, typeQuestion }),
   demarrer: (critere: Critere, identite: { nom: string; prenom: string } | null) =>
     invoke<Serie>("demarrer_test", { critere, candidat: identite }),
+  partagerCopie: () => invoke<void>("partager_copie"),
   historique: () => invoke<LigneHistorique[]>("historique"),
 };
