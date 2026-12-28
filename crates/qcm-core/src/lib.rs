@@ -3,11 +3,13 @@
 //! - [`modele`] : domaines, questions, réponses et images ;
 //! - [`validation`] : règles de cohérence d'une question ;
 //! - [`base`] : la base SQLite du Concepteur ;
+//! - [`fusion`] : copier, fusionner et diviser des bases ;
 //! - [`tirage`] : séries de questions sans doublon ;
 //! - [`score`] : correction d'une réponse et calcul du score ;
 //! - [`passation`] : déroulement d'une série (modes de correction, chronomètre).
 
 pub mod base;
+pub mod fusion;
 pub mod modele;
 pub mod passation;
 pub mod score;
@@ -15,13 +17,14 @@ pub mod tirage;
 pub mod validation;
 
 pub use base::{Base, FiltreQuestions, LigneBilan, LigneExport, NouvelExport, ResumeQuestion};
+pub use fusion::{fusionner, BaseProduite, QuestionSignalee, RapportFusion, Selection};
 pub use modele::{Domaine, FormatImage, Image, Question, Reponse, TypeQuestion};
 pub use passation::{
     Bilan, Correction, ErreurPassation, ModeCorrection, Passation, PropositionCandidat,
     QuestionCandidat, Reglages,
 };
 pub use score::Score;
-pub use tirage::{CritereSerie, ErreurTirage};
+pub use tirage::{tirer, CritereSerie, ErreurTirage};
 pub use validation::{valider, ErreurValidation};
 
 /// Toutes les erreurs que peut renvoyer le cœur.
@@ -50,6 +53,9 @@ pub enum Erreur {
 
     #[error("cette base a été créée par une version plus récente du logiciel (schéma {trouve}, attendu {attendu} au plus)")]
     BasePlusRecente { trouve: i64, attendu: i64 },
+
+    #[error("le fichier {0} existe déjà : choisissez un autre nom")]
+    FichierExiste(String),
 
     #[error(transparent)]
     Tirage(#[from] ErreurTirage),

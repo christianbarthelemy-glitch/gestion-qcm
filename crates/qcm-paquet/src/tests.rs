@@ -79,6 +79,7 @@ pub(crate) fn options(type_paquet: TypePaquet) -> OptionsExport {
             duree: Some(Duration::from_secs(20 * 60)),
             afficher_corrige: true,
         },
+        type_questions: None,
     }
 }
 
@@ -107,7 +108,7 @@ fn aller_retour_entrainement() {
     assert_eq!(paquet.reglages().mode, ModeCorrection::Immediate);
     assert_eq!(paquet.reglages().duree, Some(Duration::from_secs(1200)));
     assert_eq!(paquet.niveaux(1), [1, 2, 3]);
-    assert_eq!(paquet.disponibles(1, 2, 3).len(), 4);
+    assert_eq!(paquet.disponibles(1, 2, 3, None).len(), 4);
 
     let q = paquet.question(0).unwrap();
     assert_eq!(q.enonce, "Question réseau 1");
@@ -285,6 +286,7 @@ fn tirage_dans_le_paquet() {
         niveau_min: 1,
         niveau_max: 2,
         nombre: 4,
+        type_question: None,
     };
     let serie = paquet.tirer(&critere, &mut rng).unwrap();
     assert_eq!(serie.len(), 4);
@@ -342,4 +344,83 @@ fn le_corrige_correspond_au_paquet() {
         .collect();
     textes.sort();
     assert_eq!(textes, ["bonne 1", "bonne 2"]);
+}
+
+/// Questions 1 à 6 (Réseaux) : les questions 1 et 2 à réponse unique, les autres multiples.
+fn questions_mixtes() -> Vec<Question> {
+    let mut qs = questions();
+    for q in qs.iter_mut().take(2) {
+        q.type_question = TypeQuestion::Unique;
+        q.reponses[2].correcte = false;
+    }
+    qs
+}
+
+#[test]
+fn series_d_un_seul_type() {
+    let fichier = exporter(
+        &questions_mixtes(),
+        &domaines(),
+        &options(TypePaquet::Entrainement),
+        MDP,
+    )
+    .unwrap()
+    .fichier;
+    let paquet = PaquetOuvert::ouvrir(&fichier, MDP).unwrap();
+    assert_eq!(paquet.type_impose(), None);
+    assert_eq!(paquet.disponibles(1, 1, 3, None).len(), 6);
+    assert_eq!(
+        paquet.disponibles(1, 1, 3, Some(TypeQuestion::Unique)),
+        [0, 1]
+    );
+    assert_eq!(
+        paquet
+            .disponibles(1, 1, 3, Some(TypeQuestion::Multiple))
+            .len(),
+        4
+    );
+    let mut rng = StdRng::seed_from_u64(2);
+    let critere = CritereSerie {
+        domaine_id: 1,
+        niveau_min: 1,
+        niveau_max: 3,
+        nombre: 2,
+        type_question: Some(TypeQuestion::Unique),
+    };
+    for _ in 0..10 {
+        for rang in paquet.tirer(&critere, &mut rng).unwrap() {
+            assert_eq!(
+                paquet.question(rang).unwrap().type_question,
+                TypeQuestion::Unique
+            );
+        }
+    }
+    assert!(paquet
+        .tirer(
+            &CritereSerie {
+                nombre: 3,
+                ..critere
+            },
+            &mut rng
+        )
+        .is_err());
+}
+
+#[test]
+fn le_type_impose_par_le_concepteur_l_emporte() {
+    let mut opts = options(TypePaquet::Examen);
+    opts.type_questions = Some(TypeQuestion::Multiple);
+    let fichier = exporter(&questions_mixtes(), &domaines(), &opts, MDP)
+        .unwrap()
+        .fichier;
+    let paquet = PaquetOuvert::ouvrir(&fichier, MDP).unwrap();
+    assert_eq!(paquet.type_impose(), Some(TypeQuestion::Multiple));
+    // Même si le candidat demande l'autre type, seul le type imposé est proposé.
+    assert_eq!(
+        paquet
+            .disponibles(1, 1, 3, Some(TypeQuestion::Unique))
+            .len(),
+        4
+    );
+    assert_eq!(paquet.disponibles(1, 1, 3, None).len(), 4);
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Texte from "./Texte.svelte";
   // Résultat d'une série : score, puis juste ou faux par question (et corrigé si autorisé).
   import { urlImage, type BilanSerie, type Serie } from "./api";
 
@@ -33,21 +34,21 @@
       <li class={ligne.correction.juste ? "juste" : "faux"}>
         <div class="entete">
           <span class="etat">{ligne.correction.juste ? "Juste" : ligne.choix ? "Faux" : "Sans réponse"}</span>
-          <span class="enonce">{serie.questions[i].enonce || "(énoncé en image)"}</span>
+          <span class="enonce">{#if serie.questions[i].enonce}<Texte texte={serie.questions[i].enonce} />{:else}(énoncé en image){/if}</span>
         </div>
         {#if ligne.correction.bonnes_reponses}
           <ul>
             {#each serie.questions[i].propositions as p, j}
               <li class={{ bonne: estBonne(ligne, p.id), cochee: estCochee(ligne, p.id) }}>
                 <span class="lettre">{lettre(j)}</span>
-                {p.texte}
+                {#if p.texte}<Texte texte={p.texte} classe="proposition" />{/if}
                 {#each p.images as image}<img src={urlImage(image)} alt={image.nom} />{/each}
                 {#if estBonne(ligne, p.id)}<span class="badge">bonne réponse</span>{/if}
                 {#if estCochee(ligne, p.id)}<span class="badge">votre choix</span>{/if}
               </li>
             {/each}
           </ul>
-          {#if ligne.correction.explication}<p class="explication">{ligne.correction.explication}</p>{/if}
+          {#if ligne.correction.explication}<div class="explication"><Texte texte={ligne.correction.explication} /></div>{/if}
         {/if}
       </li>
     {/each}
@@ -116,6 +117,13 @@
     display: flex;
     gap: 12px;
   }
+  .entete .enonce {
+    flex: 1;
+    min-width: 0;
+  }
+  ul li :global(.proposition) {
+    min-width: 0;
+  }
   .etat {
     font-weight: 600;
     min-width: 110px;
@@ -137,7 +145,7 @@
   }
   ul li {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
     color: var(--discret);
   }

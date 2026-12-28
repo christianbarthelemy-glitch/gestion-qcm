@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Texte from "./Texte.svelte";
   // Une série en cours : une question à la fois, chronomètre, correction selon le mode.
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { deroulement, enErreur, urlImage, type BilanSerie, type Correction, type Serie } from "./api";
@@ -145,7 +146,7 @@
     <p class="consigne">
       {question.type_question === "unique" ? "Une seule réponse possible" : "Plusieurs réponses possibles"}
     </p>
-    {#if question.enonce}<h2 class="enonce">{question.enonce}</h2>{/if}
+    {#if question.enonce}<h2 class="enonce"><Texte texte={question.enonce} /></h2>{/if}
     {#each question.images as image}
       <img class="illustration" src={urlImage(image)} alt={image.nom} />
     {/each}
@@ -163,7 +164,7 @@
             />
             <span class="lettre">{lettre(i)}</span>
             <span class="contenu">
-              {#if p.texte}<span>{p.texte}</span>{/if}
+              {#if p.texte}<Texte texte={p.texte} />{/if}
               {#each p.images as image}<img src={urlImage(image)} alt={image.nom} />{/each}
             </span>
           </label>
@@ -174,7 +175,7 @@
     {#if correction}
       <div class={["retour", correction.juste ? "juste" : "faux"]} role="status" bind:this={boiteRetour}>
         <strong>{correction.juste ? "Juste" : "Faux"}</strong>
-        {#if correction.explication}<p>{correction.explication}</p>{/if}
+        {#if correction.explication}<div class="explication"><Texte texte={correction.explication} /></div>{/if}
       </div>
     {/if}
     {#if erreur}<p class="erreur">{erreur}</p>{/if}
@@ -275,7 +276,9 @@
     font-size: 18px;
     line-height: 1.4;
     margin-bottom: 12px;
-    white-space: pre-wrap;
+  }
+  .enonce :global(.code) {
+    font-size: 15px;
   }
   .illustration {
     display: block;
@@ -327,6 +330,8 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
+    flex: 1;
   }
   .contenu img {
     max-width: 320px;
@@ -346,7 +351,7 @@
     background: var(--danger-clair);
     color: var(--danger);
   }
-  .retour p {
+  .retour .explication {
     margin: 6px 0 0;
     color: var(--texte);
   }

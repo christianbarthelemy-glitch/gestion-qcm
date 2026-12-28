@@ -1,5 +1,6 @@
 //! La base SQLite du Concepteur : un seul fichier, en clair sur son poste.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use rand::seq::SliceRandom;
@@ -88,6 +89,8 @@ pub struct FiltreQuestions {
     pub niveau_min: Option<u32>,
     pub niveau_max: Option<u32>,
     pub actives_seulement: bool,
+    /// `None` : les deux types de questions.
+    pub type_question: Option<TypeQuestion>,
 }
 
 /// Nombre de questions actives pour un domaine et un niveau.
@@ -145,6 +148,10 @@ impl Base {
     /// Ouvre la base (la crée si le fichier n'existe pas) et met son schéma à jour.
     pub fn ouvrir(chemin: impl AsRef<Path>) -> Resultat<Self> {
         Self::preparer(Connection::open(chemin)?)
+    }
+
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
     }
 
     /// Base temporaire en mémoire, pour les essais et les tests.
@@ -229,7 +236,8 @@ impl Base {
             })
     }
 
-    fn domaine_par_nom(&self, nom: &str) -> Resultat<Option<i64>> {
+    /// Identifiant du domaine de ce nom (sans tenir compte des majuscules), s'il existe.
+    pub fn domaine_par_nom(&self, nom: &str) -> Resultat<Option<i64>> {
         Ok(self
             .conn
             .query_row(
@@ -466,6 +474,7 @@ impl Base {
                AND (?2 IS NULL OR niveau >= ?2)
                AND (?3 IS NULL OR niveau <= ?3)
                AND (?4 = 0 OR active = 1)
+               AND (?5 IS NULL OR type = ?5)
              ORDER BY domaine_id, niveau, id",
         )?;
         let ids = req
@@ -474,7 +483,8 @@ impl Base {
                     filtre.domaine_id,
                     filtre.niveau_min,
                     filtre.niveau_max,
-                    filtre.actives_seulement
+                    filtre.actives_seulement,
+                    filtre.type_question.map(TypeQuestion::code)
                 ],
                 |r| r.get(0),
             )?
@@ -532,17 +542,38 @@ impl Base {
         Ok(resumes)
     }
 
-    /// Nombre de questions actives qu'un candidat peut obtenir avec ce domaine et ces niveaux.
+    /// Textes des propositions de chaque question, dans leur ordre.
+    pub fn textes_propositions(&self) -> Resultat<HashMap<i64, Vec<String>>> {
+        let mut req = self
+            .conn
+            .prepare("SELECT question_id, texte FROM reponse ORDER BY question_id, ordre")?;
+        let mut lignes = req.query([])?;
+        let mut textes: HashMap<i64, Vec<String>> = HashMap::new();
+        while let Some(l) = lignes.next()? {
+            textes.entry(l.get(0)?).or_default().push(l.get(1)?);
+        }
+        Ok(textes)
+    }
+
+    /// Nombre de questions actives qu'un candidat peut obtenir avec ce domaine, ces niveaux
+    /// et, s'il est précisé, ce type de questions.
     pub fn compter_disponibles(
         &self,
         domaine_id: i64,
         niveau_min: u32,
         niveau_max: u32,
+        type_question: Option<TypeQuestion>,
     ) -> Resultat<usize> {
         let nombre: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM question
-             WHERE domaine_id = ?1 AND niveau BETWEEN ?2 AND ?3 AND active = 1",
-            params![domaine_id, niveau_min, niveau_max],
+             WHERE domaine_id = ?1 AND niveau BETWEEN ?2 AND ?3 AND active = 1
+               AND (?4 IS NULL OR type = ?4)",
+            params![
+                domaine_id,
+                niveau_min,
+                niveau_max,
+                type_question.map(TypeQuestion::code)
+            ],
             |r| r.get(0),
         )?;
         Ok(nombre as usize)
@@ -582,6 +613,7 @@ impl Base {
             niveau_min: Some(critere.niveau_min),
             niveau_max: Some(critere.niveau_max),
             actives_seulement: true,
+            type_question: critere.type_question,
         })?;
         tirer(&disponibles, critere.nombre, rng)?
             .into_iter()

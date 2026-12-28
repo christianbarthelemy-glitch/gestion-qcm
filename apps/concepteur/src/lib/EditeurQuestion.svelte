@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { contientCode } from "@qcm/commun/texte";
+
+  /** Nombre de lignes d'une zone de texte, pour qu'elle s'agrandisse avec son contenu. */
+  const lignes = (texte: string) => Math.min(20, texte.split("\n").length + (texte.includes("\n") ? 1 : 0));
   // Création et modification d'une question : énoncé, niveau, type, propositions, images.
   import { tick, untrack } from "svelte";
-  import { api, enErreur, type Domaine, type ErreurApi, type Question } from "./api";
+  import { api, enErreur, type Domaine, type ErreurApi, type InfoBase, type Question } from "./api";
   import Images from "./Images.svelte";
 
   const MIN = 2;
@@ -12,7 +16,13 @@
     domaines,
     domaineParDefaut,
     onTermine,
+    bases = [],
+    baseQuestion = "",
   }: {
+    /** Bases ouvertes : avec plusieurs, une nouvelle question choisit la sienne. */
+    bases?: InfoBase[];
+    /** Base d'une question existante (nom du fichier), affichée pour mémoire. */
+    baseQuestion?: string;
     /** `null` pour une nouvelle question. */
     id: number | null;
     domaines: Domaine[];
@@ -43,6 +53,7 @@
   let enCours = $state(false);
   let encoreUne = $state(false);
   let boiteErreur = $state<HTMLDivElement>();
+  let baseCible = $state<number | null>(untrack(() => bases.find((b) => b.travail)?.uid ?? null));
 
   // Recharger seulement quand on change de question.
   $effect(() => {
@@ -100,7 +111,7 @@
     enCours = true;
     try {
       const q = $state.snapshot(question!) as Question;
-      await api.enregistrerQuestion(q);
+      await api.enregistrerQuestion(q, id === null ? baseCible : null);
       if (encoreUne && id === null) {
         // Enchaîner : même domaine, même niveau, même type, champs vidés.
         const suivante = vierge();
@@ -138,6 +149,20 @@
         </div>
       {/if}
 
+      {#if bases.length > 1}
+        <div class="ligne">
+          {#if id === null}
+            <label>Base
+              <select bind:value={baseCible}>
+                {#each bases as b (b.uid)}<option value={b.uid}>{b.nom}</option>{/each}
+              </select>
+            </label>
+          {:else}
+            <p class="discret">Base : <strong>{baseQuestion}</strong></p>
+          {/if}
+        </div>
+      {/if}
+
       <div class="ligne">
         <label>Domaine
           <select bind:value={question.domaine_id}>
@@ -163,8 +188,10 @@
         </label>
       </div>
 
+      <p class="discret aide-saisie">Chaque texte peut tenir sur plusieurs lignes. Pour du code, séparez-le de la phrase par une ligne vide : un paragraphe de plusieurs lignes, ou qui commence par une espace, s'affiche en police à chasse fixe, avec son indentation.</p>
       <label class="bloc">Énoncé
-        <textarea rows="3" bind:value={question.enonce} placeholder="Texte de la question"></textarea>
+        <textarea rows={Math.max(3, lignes(question.enonce))} bind:value={question.enonce} placeholder="Texte de la question"
+          class={{ code: contientCode(question.enonce) }}></textarea>
       </label>
       <Images bind:images={question.images} libelle="Image pour l'énoncé" />
 
@@ -183,8 +210,9 @@
               Bonne
             </label>
             <div class="contenu">
-              <input bind:value={reponse.texte} placeholder="Texte de la proposition {lettre(i)}"
-                aria-label="Texte de la proposition {lettre(i)}" />
+              <textarea bind:value={reponse.texte} placeholder="Texte de la proposition {lettre(i)}"
+                aria-label="Texte de la proposition {lettre(i)}" rows={lignes(reponse.texte)}
+                class={{ code: contientCode(reponse.texte) }}></textarea>
               <Images bind:images={reponse.images} libelle="Image" petit />
             </div>
             <div class="outils">
@@ -203,7 +231,8 @@
       </div>
 
       <label class="bloc"><span>Explication <span class="discret">(facultative, affichée au candidat avec la correction)</span></span>
-        <textarea rows="2" bind:value={question.explication}></textarea>
+        <textarea rows={Math.max(2, lignes(question.explication ?? ""))} bind:value={question.explication}
+          class={{ code: contientCode(question.explication) }}></textarea>
       </label>
 
       <footer>
@@ -279,6 +308,20 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+  }
+  textarea {
+    resize: vertical;
+    tab-size: 4;
+  }
+  textarea.code {
+    font-family: var(--police-code);
+    font-size: 13px;
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .aide-saisie {
+    margin: 0;
+    font-size: 13px;
   }
   h3 {
     font-size: 14px;

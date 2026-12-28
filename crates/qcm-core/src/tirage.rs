@@ -3,13 +3,18 @@
 use rand::seq::SliceRandom;
 use rand::Rng;
 
-/// Ce que demande le candidat : un domaine, une tranche de niveaux et un nombre de questions.
+use crate::TypeQuestion;
+
+/// Ce que demande le candidat : un domaine, une tranche de niveaux, un nombre de questions et,
+/// s'il le souhaite, un seul type de questions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CritereSerie {
     pub domaine_id: i64,
     pub niveau_min: u32,
     pub niveau_max: u32,
     pub nombre: usize,
+    /// `None` : réponse unique et réponses multiples mélangées.
+    pub type_question: Option<TypeQuestion>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -20,7 +25,9 @@ pub enum ErreurTirage {
     #[error("la tranche de niveaux est invalide ({min} à {max})")]
     TrancheInvalide { min: u32, max: u32 },
 
-    #[error("{demandees} questions demandées, mais seulement {disponibles} disponibles pour ce domaine et ces niveaux")]
+    #[error(
+        "{demandees} questions demandées, mais seulement {disponibles} disponibles pour ce choix"
+    )]
     PasAssezDeQuestions {
         demandees: usize,
         disponibles: usize,
@@ -130,6 +137,7 @@ mod tests {
             niveau_min: 3,
             niveau_max: 1,
             nombre: 5,
+            type_question: None,
         };
         assert_eq!(
             critere.verifier(),

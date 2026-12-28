@@ -34,7 +34,7 @@ use qcm_core::{
 pub use resultats::{corriger, Copie, ReponseCopie, ResultatCorrige};
 
 const MAGIQUE: &[u8; 4] = b"QCMP";
-const FORMAT: u16 = 2;
+const FORMAT: u16 = 3;
 /// Longueur minimale d'un mot de passe de paquet.
 pub const MOT_DE_PASSE_MIN: usize = 8;
 
@@ -67,6 +67,8 @@ pub enum ErreurPaquet {
     PasUnPaquet,
     #[error("ce paquet a été produit par une version plus récente du Concepteur (format {0})")]
     FormatInconnu(u16),
+    #[error("ce paquet a été produit par une version plus ancienne du Concepteur : exportez-le à nouveau")]
+    FormatAncien(u16),
     #[error("le paquet est illisible ou incomplet")]
     Illisible,
     #[error("mot de passe incorrect")]
@@ -118,12 +120,16 @@ struct ReglagesPaquet {
     correction_immediate: bool,
     duree_minutes: Option<u32>,
     afficher_corrige: bool,
+    /// Type de questions imposé par le Concepteur (vrai : réponses multiples).
+    type_impose: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize)]
 struct QuestionChiffree {
     domaine_id: i64,
     niveau: u32,
+    /// Le type est en clair pour tirer une série d'un seul type sans rien déchiffrer.
+    multiple: bool,
     enonce: crypto::Chiffre,
     correction: Option<crypto::Chiffre>,
 }
@@ -237,6 +243,8 @@ pub struct OptionsExport {
     /// Date de création affichée par le Candidat (AAAA-MM-JJ HH:MM).
     pub cree_le: String,
     pub reglages: Reglages,
+    /// Type de questions imposé dans chaque série ; `None` : au choix du candidat.
+    pub type_questions: Option<TypeQuestion>,
 }
 
 /// Le corrigé d'un paquet, conservé par le Concepteur pour corriger les copies d'examen.
@@ -365,6 +373,7 @@ pub fn exporter(
         chiffrees.push(QuestionChiffree {
             domaine_id: q.domaine_id,
             niveau: q.niveau,
+            multiple: q.type_question == TypeQuestion::Multiple,
             enonce: crypto::chiffrer(
                 &cle_enonces,
                 &contexte(&id_paquet, index, "enonce"),
@@ -387,6 +396,7 @@ pub fn exporter(
                 .duree
                 .map(|d| (d.as_secs() / 60).max(1) as u32),
             afficher_corrige: options.reglages.afficher_corrige,
+            type_impose: options.type_questions.map(|t| t == TypeQuestion::Multiple),
         },
         domaines: domaines
             .iter()
@@ -428,7 +438,10 @@ fn lire_enveloppe(fichier: &[u8]) -> Result<Enveloppe, ErreurPaquet> {
     // Le numéro de format d'abord, pour un message clair si le paquet est trop récent.
     let (format, _) =
         postcard::take_from_bytes::<u16>(corps).map_err(|_| ErreurPaquet::PasUnPaquet)?;
-    if format != FORMAT {
+    if format < FORMAT {
+        return Err(ErreurPaquet::FormatAncien(format));
+    }
+    if format > FORMAT {
         return Err(ErreurPaquet::FormatInconnu(format));
     }
     postcard::from_bytes(corps).map_err(|_| ErreurPaquet::Illisible)
@@ -538,26 +551,55 @@ impl PaquetOuvert {
         }
     }
 
-    /// Rangs des questions d'un domaine dans une tranche de niveaux.
-    pub fn disponibles(&self, domaine_id: i64, niveau_min: u32, niveau_max: u32) -> Vec<usize> {
+    /// Type de questions imposé par le Concepteur dans chaque série, s'il y en a un.
+    pub fn type_impose(&self) -> Option<TypeQuestion> {
+        self.contenu.reglages.type_impose.map(|m| {
+            if m {
+                TypeQuestion::Multiple
+            } else {
+                TypeQuestion::Unique
+            }
+        })
+    }
+
+    /// Rangs des questions d'un domaine dans une tranche de niveaux, d'un type donné s'il est
+    /// précisé. Le type imposé par le paquet l'emporte toujours.
+    pub fn disponibles(
+        &self,
+        domaine_id: i64,
+        niveau_min: u32,
+        niveau_max: u32,
+        type_question: Option<TypeQuestion>,
+    ) -> Vec<usize> {
+        let multiple = self
+            .type_impose()
+            .or(type_question)
+            .map(|t| t == TypeQuestion::Multiple);
         self.contenu
             .questions
             .iter()
             .enumerate()
             .filter(|(_, q)| {
-                q.domaine_id == domaine_id && (niveau_min..=niveau_max).contains(&q.niveau)
+                q.domaine_id == domaine_id
+                    && (niveau_min..=niveau_max).contains(&q.niveau)
+                    && multiple.map_or(true, |m| q.multiple == m)
             })
             .map(|(i, _)| i)
             .collect()
     }
 
-    /// Niveaux présents pour un domaine, du plus petit au plus grand.
+    /// Niveaux présents pour un domaine (avec le type imposé, s'il y en a un), du plus petit au
+    /// plus grand.
     pub fn niveaux(&self, domaine_id: i64) -> Vec<u32> {
         let n: BTreeSet<u32> = self
             .contenu
             .questions
             .iter()
             .filter(|q| q.domaine_id == domaine_id)
+            .filter(|q| {
+                self.type_impose()
+                    .map_or(true, |t| q.multiple == (t == TypeQuestion::Multiple))
+            })
             .map(|q| q.niveau)
             .collect();
         n.into_iter().collect()
@@ -571,7 +613,12 @@ impl PaquetOuvert {
     ) -> Result<Vec<usize>, ErreurTirage> {
         critere.verifier()?;
         let rangs: Vec<i64> = self
-            .disponibles(critere.domaine_id, critere.niveau_min, critere.niveau_max)
+            .disponibles(
+                critere.domaine_id,
+                critere.niveau_min,
+                critere.niveau_max,
+                critere.type_question,
+            )
             .into_iter()
             .map(|i| i as i64)
             .collect();

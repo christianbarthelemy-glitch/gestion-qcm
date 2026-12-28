@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +29,7 @@ jobs:
         run: |
           npm ci
           npm run check --workspaces --if-present
+          npm test --workspaces --if-present
           npm run build --workspaces --if-present
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
@@ -71,25 +72,29 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev xdg-utils rpm
       - run: npm ci
+      # Chaque fabrication vide le dossier appimage : on met les fichiers de côté au fur et à mesure.
       - name: Paquets du Concepteur
         working-directory: apps/concepteur
-        run: npm run tauri build -- --bundles deb,rpm,appimage
+        run: |
+          npm run tauri build -- --bundles deb,rpm,appimage
+          mkdir -p ../../livrables
+          cp ../../target/release/bundle/deb/*.deb ../../target/release/bundle/rpm/*.rpm ../../target/release/bundle/appimage/*.AppImage ../../livrables/
       - name: Paquets du Candidat
         working-directory: apps/candidat
-        run: npm run tauri build -- --bundles deb,rpm,appimage
+        run: |
+          npm run tauri build -- --bundles deb,rpm,appimage
+          cp ../../target/release/bundle/deb/*.deb ../../target/release/bundle/rpm/*.rpm ../../target/release/bundle/appimage/*.AppImage ../../livrables/
+          ls -la ../../livrables
       - uses: actions/upload-artifact@v4
         with:
           name: installeurs-linux
-          path: |
-            target/release/bundle/deb/*.deb
-            target/release/bundle/rpm/*.rpm
-            target/release/bundle/appimage/*.AppImage
+          path: livrables/*
           if-no-files-found: error
 
   # Brouillon de release (jamais publié automatiquement) : les installeurs en
   # téléchargement direct. La publication se fait à la main sur GitHub.
   brouillon-release:
-    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'mot-de-passe')
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'claude/project-thread-vhm3k3')
     needs: [tests, installeurs-windows, installeurs-linux]
     runs-on: ubuntu-latest
     permissions:

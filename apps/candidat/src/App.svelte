@@ -2,7 +2,10 @@
   // Fenêtre du logiciel Candidat.
   import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
+  import Aide from "@qcm/commun/Aide.svelte";
+  import BoutonAide from "@qcm/commun/BoutonAide.svelte";
   import Resultat from "@qcm/commun/Resultat.svelte";
+  import texteAide from "./aide.md?raw";
   import SerieEnCours from "@qcm/commun/Serie.svelte";
   import { candidat, enErreur, type BilanSerie, type Info, type Serie } from "./lib/api";
   import Historique from "./lib/Historique.svelte";
@@ -14,6 +17,7 @@
   let bilan = $state<BilanSerie | null>(null);
   let erreur = $state("");
   let message = $state("");
+  let aide = $state(false);
 
   onMount(async () => {
     try {
@@ -84,7 +88,9 @@
       </nav>
     {/if}
     {#if info?.paquet}<span class="titre">{info.paquet.titre}</span>{/if}
+    <span class="aide"><BoutonAide onclick={() => (aide = true)} /></span>
   </header>
+  {#if aide}<Aide titre="Aide du QCM Candidat" texte={texteAide} onFermer={() => (aide = false)} />{/if}
 
   {#if erreur && !installation}<p class="erreur bandeau">{erreur}</p>{/if}
   {#if message}<p class="succes bandeau">{message}</p>{/if}
@@ -252,5 +258,11 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+  }
+  .aide {
+    margin-left: auto;
+  }
+  .titre + .aide {
+    margin-left: 8px;
   }
 </style>

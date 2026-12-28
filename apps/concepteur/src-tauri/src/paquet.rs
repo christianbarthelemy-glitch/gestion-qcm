@@ -1,9 +1,8 @@
 //! Paquets chiffrés par mot de passe pour le logiciel Candidat, et copies d'examen.
 
-use std::collections::HashSet;
 use std::fs;
 
-use qcm_core::{FiltreQuestions, NouvelExport};
+use qcm_core::NouvelExport;
 use qcm_paquet::{
     corriger, exporter, id_hex, Copie, Corrige, OptionsExport, PaquetOuvert, TypePaquet,
     MOT_DE_PASSE_MIN,
@@ -12,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use zeroize::Zeroizing;
 
-use crate::dto::{ErreurApi, ReglagesDto};
+use crate::dto::{ErreurApi, ReglagesDto, TypeDto};
 use crate::{Etat, Reponse};
 
 /// Titre affiché par le Candidat, retenu d'un export à l'autre.
@@ -73,6 +72,9 @@ pub struct DemandeExport {
     /// Domaines à inclure ; vide : tous.
     domaines: Vec<i64>,
     reglages: ReglagesDto,
+    /// Type de questions imposé dans chaque série ; absent : au choix du candidat.
+    #[serde(default)]
+    type_questions: Option<TypeDto>,
     mot_de_passe: Zeroizing<String>,
 }
 
@@ -101,22 +103,17 @@ impl From<qcm_core::LigneExport> for LigneExportDto {
 #[tauri::command]
 pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse<LigneExportDto> {
     let type_paquet = TypePaquet::from(demande.type_paquet);
-    let choisis: HashSet<i64> = demande.domaines.iter().copied().collect();
-    let (questions, domaines, version, cree_le) = etat.avec_base(|b| {
-        let questions: Vec<_> = b
-            .questions(&FiltreQuestions {
-                actives_seulement: true,
-                ..FiltreQuestions::default()
-            })?
-            .into_iter()
-            .filter(|q| choisis.is_empty() || choisis.contains(&q.domaine_id))
-            .collect();
-        b.definir_parametre(PARAMETRE_TITRE, demande.titre.trim())?;
+    // Questions de toutes les bases ouvertes ; titre, numéro et historique : base de travail.
+    let (questions, domaines, version, cree_le) = etat.avec_bases(|b| {
+        let questions = b.questions_actives(&demande.domaines)?;
+        let domaines = b.domaines_coeur()?;
+        let travail = &b.travail()?.base;
+        travail.definir_parametre(PARAMETRE_TITRE, demande.titre.trim())?;
         Ok((
             questions,
-            b.domaines()?,
-            b.prochaine_version()?,
-            b.horodatage()?,
+            domaines,
+            travail.prochaine_version()?,
+            travail.horodatage()?,
         ))
     })?;
     let options = OptionsExport {
@@ -125,6 +122,7 @@ pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse
         titre: demande.titre.trim().to_owned(),
         cree_le: cree_le.clone(),
         reglages: demande.reglages.into(),
+        type_questions: demande.type_questions.map(Into::into),
     };
     let export = exporter(&questions, &domaines, &options, &demande.mot_de_passe)?;
     fs::write(&demande.chemin, &export.fichier)
@@ -171,6 +169,7 @@ pub struct PaquetVerifie {
     nb_questions: usize,
     domaines: Vec<DomaineVerifie>,
     reglages: ReglagesDto,
+    type_impose: Option<TypeDto>,
     empreinte: String,
     /// Vrai si ce paquet figure dans l'historique de cette base.
     connu: bool,
@@ -191,10 +190,14 @@ pub fn verifier_paquet(
         paquet.correction(rang)?;
     }
     let empreinte = qcm_paquet::empreinte(&octets);
-    let connu = etat
-        .avec_base(|b| b.exports())?
-        .iter()
-        .any(|l| l.empreinte == empreinte);
+    let connu = etat.avec_bases(|b| {
+        for o in &b.ouvertes {
+            if o.base.exports()?.iter().any(|l| l.empreinte == empreinte) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })?;
     let r = paquet.reglages();
     Ok(PaquetVerifie {
         type_paquet: paquet.type_paquet().into(),
@@ -207,10 +210,11 @@ pub fn verifier_paquet(
             .iter()
             .map(|d| DomaineVerifie {
                 nom: d.nom.clone(),
-                questions: paquet.disponibles(d.id, 1, u32::MAX).len(),
+                questions: paquet.disponibles(d.id, 1, u32::MAX, None).len(),
             })
             .collect(),
         reglages: ReglagesDto::depuis(&r),
+        type_impose: paquet.type_impose().map(Into::into),
         empreinte,
         connu,
     })
@@ -234,11 +238,20 @@ pub struct CopieCorrigee {
 
 fn corriger_copie(etat: &Etat, octets: &[u8]) -> Reponse<CopieCorrigee> {
     let id_paquet = Copie::paquet_de(octets)?;
+    let id = id_hex(&id_paquet);
     let corrige = etat
-        .avec_base(|b| b.corrige_export(&id_hex(&id_paquet)))?
+        .avec_bases(|b| {
+            for o in &b.ouvertes {
+                if let Some(c) = o.base.corrige_export(&id)? {
+                    return Ok(Some(c));
+                }
+            }
+            Ok(None)
+        })?
         .ok_or_else(|| {
             ErreurApi::simple(
-                "Le paquet de cette copie n'a pas été exporté depuis cette base.".to_owned(),
+                "Le paquet de cette copie n'a été exporté depuis aucune des bases ouvertes."
+                    .to_owned(),
             )
         })?;
     let corrige = Corrige::depuis_octets(&corrige)?;

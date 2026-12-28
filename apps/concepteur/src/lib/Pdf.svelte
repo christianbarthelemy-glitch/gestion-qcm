@@ -1,20 +1,27 @@
 <script lang="ts">
   // Sujets PDF à remplir (à l'écran ou sur papier), corrigés, correction des PDF rendus.
   import { onMount, untrack } from "svelte";
+  import ChoixType from "@qcm/commun/ChoixType.svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
-  import Images from "./Images.svelte";
-  import { enErreur, passation, pdf, type Domaine, type ImageQcm, type PdfCorrige } from "./api";
+  import { dossiers, proposer } from "./dossiers.svelte";
+  import { enErreur, passation, pdf, type Domaine, type EnTetePdf, type PdfCorrige, type QuestionTiree, type ChoixType as ChoixTypeValeur } from "./api";
+  import OrdreQuestions from "./OrdreQuestions.svelte";
 
-  let { domaines }: { domaines: Domaine[] } = $props();
+  let {
+    domaines,
+    onReglages,
+    plusieursBases = false,
+  }: { domaines: Domaine[]; onReglages: () => void; plusieursBases?: boolean } = $props();
 
-  let organisme = $state("");
-  let titre = $state("");
-  let consignes = $state("");
-  let logos = $state<ImageQcm[]>([]);
+  /** Questions tirées, dans l'ordre du futur sujet ; `null` tant que rien n'est tiré. */
+  let tirees = $state<QuestionTiree[] | null>(null);
+
+  let enTete = $state<EnTetePdf | null>(null);
   let domaineId = $state(untrack(() => domaines[0]?.id ?? 0));
   let niveauMin = $state(1);
   let niveauMax = $state(3);
   let nombre = $state(20);
+  let typeQuestion = $state<ChoixTypeValeur>(null);
   let disponibles = $state<number | null>(null);
   let message = $state("");
   let erreur = $state("");
@@ -22,29 +29,20 @@
 
   onMount(async () => {
     try {
-      const e = await pdf.enTete();
-      organisme = e.organisme;
-      titre = e.titre;
-      consignes = e.consignes;
-      logos = e.logo ? [e.logo] : [];
+      enTete = await pdf.enTete();
     } catch (e) {
       erreur = enErreur(e).message;
     }
   });
 
-  // Un seul logo : le dernier ajouté remplace le précédent.
   $effect(() => {
-    if (logos.length > 1) logos = [logos[logos.length - 1]];
-  });
-
-  $effect(() => {
-    const [d, min, max] = [domaineId, niveauMin, niveauMax];
+    const [d, min, max, t] = [domaineId, niveauMin, niveauMax, typeQuestion];
     if (!d || min < 1 || max < min) {
       disponibles = 0;
       return;
     }
     passation
-      .disponibles(d, min, max)
+      .disponibles(d, min, max, t)
       .then((n) => (disponibles = n))
       .catch((e) => (erreur = enErreur(e).message));
   });
@@ -54,24 +52,35 @@
   const nomFichier = (t: string) =>
     (t.trim() || "sujet").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9-]+/g, "-").toLowerCase();
 
-  async function generer(e: SubmitEvent) {
-    e.preventDefault();
+  async function tirer(e?: SubmitEvent) {
+    e?.preventDefault();
     erreur = "";
     message = "";
+    try {
+      tirees = await pdf.tirer({ domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre, type_question: typeQuestion });
+    } catch (e) {
+      erreur = enErreur(e).message;
+    }
+  }
+
+  async function generer() {
+    erreur = "";
+    message = "";
+    if (!tirees?.length) return;
     let chemin = await save({
       title: "Enregistrer le sujet",
       filters: [{ name: "PDF", extensions: ["pdf"] }],
-      defaultPath: `${nomFichier(titre)}.pdf`,
+      defaultPath: proposer(dossiers.dossier_pdf, `${nomFichier(enTete?.titre ?? "")}.pdf`),
     });
     if (!chemin) return;
     if (!chemin.toLowerCase().endsWith(".pdf")) chemin += ".pdf";
     try {
       const r = await pdf.generer(
-        { domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre },
-        { organisme, titre, consignes, logo: logos[0] ?? null },
+        tirees.map((q) => q.id),
         chemin,
       );
       message = `Sujet de ${r.questions} questions enregistré, avec son corrigé : ${r.corrige}`;
+      tirees = null;
     } catch (e) {
       erreur = enErreur(e).message;
     }
@@ -82,6 +91,7 @@
     message = "";
     const choix = await open({
       title: "PDF remplis à corriger",
+      defaultPath: proposer(dossiers.dossier_pdf),
       filters: [{ name: "PDF", extensions: ["pdf"] }],
       multiple: true,
     });
@@ -97,16 +107,20 @@
   <section class="carte">
     <h2>Créer un sujet PDF</h2>
     <p class="discret">
-      Le sujet se remplit à l'écran (Nom, Prénom, Date et cases à cocher) ou s'imprime. Chaque sujet est un nouveau tirage ; son
-      corrigé est enregistré à côté.
+      Le sujet se remplit à l'écran (Nom, Prénom, Date et cases à cocher) ou s'imprime. Tirez les questions, mettez-les
+      dans l'ordre voulu, puis créez le sujet ; son corrigé est enregistré à côté.
     </p>
-    <form onsubmit={generer}>
+    <form onsubmit={tirer}>
       <fieldset>
         <legend>En-tête</legend>
-        <label>Organisme <input bind:value={organisme} class="large" placeholder="Ex. : Centre de formation de Lyon" /></label>
-        <label>Titre <input bind:value={titre} class="large" placeholder="Ex. : Sécurité informatique – niveau 1" /></label>
-        <label class="haut">Consignes <textarea bind:value={consignes} rows="2" class="large" placeholder="Ex. : Durée 30 minutes, calculatrice interdite."></textarea></label>
-        <div class="logo"><span>Logo</span><Images bind:images={logos} libelle={logos.length ? "Changer le logo" : "Ajouter un logo"} petit /></div>
+        <div class="resume-en-tete">
+          {#if enTete && (enTete.organisme || enTete.titre)}
+            <span>{[enTete.organisme, enTete.titre].filter(Boolean).join(" – ")}{enTete.logo ? ", avec logo" : ""}</span>
+          {:else}
+            <span class="discret">Aucun en-tête : le sujet commencera par les champs Nom, Prénom et Date.</span>
+          {/if}
+          <button type="button" onclick={onReglages}>Modifier dans les réglages…</button>
+        </div>
       </fieldset>
 
       <fieldset>
@@ -122,6 +136,7 @@
           <div class="ligne">
             <label>Niveaux de <input type="number" min="1" bind:value={niveauMin} class="court" /></label>
             <label>à <input type="number" min={niveauMin} bind:value={niveauMax} class="court" /></label>
+            <ChoixType bind:valeur={typeQuestion} />
             <label>Nombre de questions <input type="number" min="1" max={disponibles ?? undefined} bind:value={nombre} class="court" /></label>
           </div>
           <p class={["discret", { erreur: disponibles !== null && !valide }]}>
@@ -129,9 +144,21 @@
           </p>
         {/if}
       </fieldset>
-      <div><button type="submit" class="principal" disabled={!valide}>Créer le sujet et le corrigé…</button></div>
+      <div><button type="submit" class={{ principal: !tirees }} disabled={!valide}>{tirees ? "Tirer à nouveau" : "Tirer les questions"}</button></div>
     </form>
   </section>
+
+  {#if tirees}
+    <section class="carte">
+      <h2>Ordre des questions</h2>
+      <p class="discret">Faites glisser une question pour la placer où vous voulez, ou utilisez les flèches. Les propositions de chaque question seront mélangées dans le sujet.</p>
+      <OrdreQuestions bind:questions={tirees} {plusieursBases} />
+      <div class="boutons">
+        <button class="principal" onclick={generer} disabled={tirees.length === 0}>Créer le sujet et le corrigé…</button>
+        <button onclick={() => (tirees = null)}>Annuler</button>
+      </div>
+    </section>
+  {/if}
 
   <section class="carte">
     <h2>Corriger des PDF remplis</h2>
@@ -205,12 +232,6 @@
     align-items: center;
     gap: 8px;
   }
-  label.haut {
-    align-items: flex-start;
-  }
-  .large {
-    flex: 1;
-  }
   .court {
     width: 76px;
   }
@@ -218,10 +239,11 @@
     display: flex;
     gap: 16px;
   }
-  .logo {
+  .resume-en-tete {
     display: flex;
-    gap: 8px;
-    align-items: flex-start;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
   }
   .succes {
     background: var(--succes-clair);
@@ -248,5 +270,10 @@
     padding: 6px 8px;
     border-bottom: 1px solid var(--bordure);
     vertical-align: top;
+  }
+  .boutons {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
   }
 </style>

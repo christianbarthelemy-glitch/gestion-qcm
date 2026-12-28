@@ -5,11 +5,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use qcm_core::{CritereSerie, Image};
-use qcm_interface::{CritereDto, ErreurApi, ImageDto};
+use qcm_interface::{CritereDto, ErreurApi, ImageDto, TypeDto};
 use qcm_pdf::{corrige, lire_copie, sujet, EnTete};
+use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::bases::{decoder, global};
 use crate::{Etat, Reponse};
 
 const PARAMETRE_EN_TETE: &str = "pdf_en_tete";
@@ -46,6 +48,14 @@ pub fn en_tete_pdf(etat: State<'_, Etat>) -> Reponse<EnTeteDto> {
         .unwrap_or_default())
 }
 
+/// Enregistre l'en-tête des sujets (fenêtre Réglages).
+#[tauri::command]
+pub fn enregistrer_en_tete_pdf(etat: State<'_, Etat>, en_tete: EnTeteDto) -> Reponse<()> {
+    en_tete.vers_en_tete()?;
+    let texte = serde_json::to_string(&en_tete).unwrap_or_default();
+    etat.avec_base(|b| b.definir_parametre(PARAMETRE_EN_TETE, &texte))
+}
+
 #[derive(Serialize)]
 pub struct PdfProduits {
     sujet: String,
@@ -62,22 +72,65 @@ fn chemin_corrige(sujet: &Path) -> PathBuf {
     sujet.with_file_name(format!("{base}-corrige.pdf"))
 }
 
-/// Tire une série et écrit le sujet à remplir et son corrigé.
+/// Une question tirée pour un sujet, telle que la liste à réordonner l'affiche.
+#[derive(Serialize)]
+pub struct QuestionTiree {
+    id: i64,
+    enonce: String,
+    niveau: u32,
+    type_question: TypeDto,
+    base: String,
+}
+
+/// Tire les questions d'un sujet, dans toutes les bases ouvertes. Le concepteur peut ensuite
+/// les réordonner avant de créer le PDF.
+#[tauri::command]
+pub fn tirer_pdf(etat: State<'_, Etat>, critere: CritereDto) -> Reponse<Vec<QuestionTiree>> {
+    let critere = CritereSerie::from(critere);
+    etat.avec_bases(|b| {
+        b.tirer_serie(&critere, &mut rand::rng())?
+            .into_iter()
+            .map(|q| {
+                let id = q.id.unwrap_or_default();
+                let (rang, _) = b.rang_id(id)?;
+                Ok(QuestionTiree {
+                    id,
+                    enonce: q.enonce,
+                    niveau: q.niveau,
+                    type_question: q.type_question.into(),
+                    base: b.ouvertes[rang]
+                        .chemin
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                })
+            })
+            .collect()
+    })
+}
+
+/// Écrit le sujet à remplir et son corrigé, avec les questions dans l'ordre donné et
+/// l'en-tête des Réglages. Les propositions de chaque question sont mélangées.
 #[tauri::command]
 pub fn generer_pdf(
     etat: State<'_, Etat>,
-    critere: CritereDto,
-    en_tete: EnTeteDto,
+    questions: Vec<i64>,
     chemin: String,
 ) -> Reponse<PdfProduits> {
-    let entete = en_tete.vers_en_tete()?;
-    let critere = CritereSerie::from(critere);
-    let questions = etat.avec_base(|b| {
-        b.definir_parametre(
-            PARAMETRE_EN_TETE,
-            &serde_json::to_string(&en_tete).unwrap_or_default(),
-        )?;
-        b.tirer_serie(&critere, &mut rand::rng())
+    if questions.is_empty() {
+        return Err(ErreurApi::simple("Le sujet ne contient aucune question."));
+    }
+    let entete = en_tete_pdf(etat.clone())?.vers_en_tete()?;
+    let mut rng = rand::rng();
+    let questions = etat.avec_bases(|b| {
+        questions
+            .iter()
+            .map(|id| {
+                let mut q = b.question(*id)?;
+                q.reponses.shuffle(&mut rng);
+                Ok(q)
+            })
+            .collect::<Reponse<Vec<_>>>()
     })?;
     let sujet_pdf = pdf(sujet(&entete, &questions))?;
     let corrige_pdf = pdf(corrige(&entete, &questions))?;
@@ -117,14 +170,23 @@ fn corriger_un(etat: &Etat, octets: &[u8]) -> Reponse<PdfCorrige> {
         total: copie.reponses.len(),
         ..PdfCorrige::default()
     };
+    // Les sujets produits avant l'ouverture de plusieurs bases portent les identifiants de
+    // la base de travail ; on les traduit en identifiants globaux.
+    let uid_travail = etat.avec_bases(|b| Ok(b.travail()?.uid)).unwrap_or(0);
     for r in &copie.reponses {
-        let question = etat.avec_base(|b| b.question(r.question_id)).ok();
+        let ancien = decoder(r.question_id).0 == 0;
+        let question = etat.avec_bases(|b| b.question(r.question_id)).ok();
+        let choix_globaux: Vec<i64> = if ancien {
+            r.choix.iter().map(|c| global(uid_travail, *c)).collect()
+        } else {
+            r.choix.clone()
+        };
         let Some(question) = question else {
             resultat.modifiees.push(r.numero);
             continue;
         };
         let connues: BTreeSet<i64> = question.reponses.iter().filter_map(|p| p.id).collect();
-        if r.choix.iter().any(|c| !connues.contains(c)) {
+        if choix_globaux.iter().any(|c| !connues.contains(c)) {
             resultat.modifiees.push(r.numero);
             continue;
         }
@@ -134,7 +196,7 @@ fn corriger_un(etat: &Etat, octets: &[u8]) -> Reponse<PdfCorrige> {
             .filter(|p| p.correcte)
             .filter_map(|p| p.id)
             .collect();
-        let mut choix = r.choix.clone();
+        let mut choix = choix_globaux;
         choix.sort_unstable();
         let mut bonnes = bonnes;
         bonnes.sort_unstable();

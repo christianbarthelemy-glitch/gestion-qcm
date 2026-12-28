@@ -1,7 +1,8 @@
 <script lang="ts">
   // Choix de la série : domaine, tranche de niveaux, nombre de questions et réglages.
   import { untrack } from "svelte";
-  import { enErreur, passation, type Domaine, type Reglages, type Serie } from "../api";
+  import ChoixType from "@qcm/commun/ChoixType.svelte";
+  import { enErreur, passation, type Domaine, type Reglages, type Serie, type ChoixType as ChoixTypeValeur } from "../api";
 
   let {
     domaines,
@@ -16,17 +17,18 @@
   let chrono = $state(false);
   let minutes = $state(20);
   let afficherCorrige = $state(false);
+  let typeQuestion = $state<ChoixTypeValeur>(null);
   let disponibles = $state<number | null>(null);
   let erreur = $state("");
 
   $effect(() => {
-    const [d, min, max] = [domaineId, niveauMin, niveauMax];
+    const [d, min, max, t] = [domaineId, niveauMin, niveauMax, typeQuestion];
     if (!d || min < 1 || max < min) {
       disponibles = 0;
       return;
     }
     passation
-      .disponibles(d, min, max)
+      .disponibles(d, min, max, t)
       .then((n) => (disponibles = n))
       .catch((e) => (erreur = enErreur(e).message));
   });
@@ -44,7 +46,7 @@
     try {
       onDemarrer(
         await passation.demarrer(
-          { domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre },
+          { domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre, type_question: typeQuestion },
           reglages,
         ),
       );
@@ -75,6 +77,7 @@
           <label>Niveaux de <input type="number" min="1" bind:value={niveauMin} class="court" /></label>
           <label>à <input type="number" min={niveauMin} bind:value={niveauMax} class="court" /></label>
         </div>
+        <ChoixType bind:valeur={typeQuestion} />
         <label>Nombre de questions
           <input type="number" min="1" max={disponibles ?? undefined} bind:value={nombre} class="court" />
         </label>

@@ -1,7 +1,8 @@
 <script lang="ts">
   // Choix de la série. Les réglages (correction, chronomètre) sont ceux du paquet.
   import { untrack } from "svelte";
-  import { candidat, enErreur, type InfoPaquet, type Serie } from "./api";
+  import ChoixType from "@qcm/commun/ChoixType.svelte";
+  import { candidat, enErreur, type InfoPaquet, type Serie, type ChoixType as ChoixTypeValeur } from "./api";
 
   let { paquet, onDemarrer }: { paquet: InfoPaquet; onDemarrer: (serie: Serie) => void } = $props();
 
@@ -14,6 +15,7 @@
   let nombre = $state(10);
   let nom = $state("");
   let prenom = $state("");
+  let typeQuestion = $state<ChoixTypeValeur>(null);
   let disponibles = $state<number | null>(null);
   let erreur = $state("");
 
@@ -23,13 +25,13 @@
   }
 
   $effect(() => {
-    const [d, min, max] = [domaineId, niveauMin, niveauMax];
+    const [d, min, max, t] = [domaineId, niveauMin, niveauMax, typeQuestion];
     if (max < min) {
       disponibles = 0;
       return;
     }
     candidat
-      .disponibles(d, min, max)
+      .disponibles(d, min, max, t)
       .then((n) => {
         disponibles = n;
         if (nombre > n) nombre = n;
@@ -47,7 +49,7 @@
     try {
       onDemarrer(
         await candidat.demarrer(
-          { domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre },
+          { domaine_id: domaineId, niveau_min: niveauMin, niveau_max: niveauMax, nombre, type_question: typeQuestion },
           paquet.examen ? { nom, prenom } : null,
         ),
       );
@@ -85,6 +87,7 @@
           <select bind:value={niveauMax}>{#each niveaux as n}<option value={n} disabled={n < niveauMin}>{n}</option>{/each}</select>
         </label>
       </div>
+      <ChoixType bind:valeur={typeQuestion} impose={paquet.type_impose} />
       <label>Nombre de questions
         <input type="number" min="1" max={disponibles ?? undefined} bind:value={nombre} class="court" />
         <span class="discret">sur {disponibles ?? "…"} disponible{(disponibles ?? 0) > 1 ? "s" : ""}</span>
