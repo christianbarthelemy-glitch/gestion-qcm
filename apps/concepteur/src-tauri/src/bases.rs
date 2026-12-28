@@ -223,6 +223,32 @@ impl Bases {
         Ok(q)
     }
 
+    /// Change le domaine et/ou le niveau de plusieurs questions, chacune dans sa base. Le
+    /// domaine est créé dans les bases qui ne l'ont pas encore.
+    pub fn classer_questions(
+        &mut self,
+        ids: &[i64],
+        domaine_id: Option<i64>,
+        niveau: Option<u32>,
+    ) -> Reponse<()> {
+        let domaine = domaine_id.map(|id| self.domaine(id)).transpose()?;
+        let mut par_base: BTreeMap<usize, Vec<i64>> = BTreeMap::new();
+        for &id in ids {
+            let (rang, local) = self.rang_id(id)?;
+            par_base.entry(rang).or_default().push(local);
+        }
+        for (rang, locaux) in par_base {
+            let local = domaine
+                .as_ref()
+                .map(|d| self.domaine_local(rang, d))
+                .transpose()?;
+            self.ouvertes[rang]
+                .base
+                .classer_questions(&locaux, local, niveau)?;
+        }
+        Ok(())
+    }
+
     /// Questions actives des domaines demandés (vide : tous), dans toutes les bases. Une
     /// question présente dans plusieurs bases (même domaine, même énoncé) n'est prise qu'une
     /// fois.
@@ -423,6 +449,38 @@ mod tests {
         assert_eq!(paquet.nombre_questions(), 3);
         let d = paquet.domaines()[0].id;
         assert_eq!(paquet.disponibles(d, 1, 1, None).len(), 3);
+    }
+
+    #[test]
+    fn classer_des_questions_de_deux_bases() {
+        let mut bases = Bases::default();
+        bases
+            .ajouter("/a.db".into(), base_avec("Calc", &["A1", "A2"]))
+            .unwrap();
+        bases
+            .ajouter("/b.db".into(), base_avec("Writer", &["B1"]))
+            .unwrap();
+        let ids: Vec<i64> = bases
+            .questions_actives(&[])
+            .unwrap()
+            .iter()
+            .map(|q| q.id.unwrap())
+            .collect();
+        let writer = bases.domaines().unwrap()[1].id;
+        // « Writer » n'existe que dans la seconde base : il est créé dans la première.
+        bases
+            .classer_questions(&[ids[0], ids[2]], Some(writer), Some(2))
+            .unwrap();
+        let domaines = bases.domaines().unwrap();
+        assert_eq!(domaines.len(), 2);
+        assert_eq!(domaines[1].membres.len(), 2);
+        let lues: Vec<(i64, u32)> = ids
+            .iter()
+            .map(|id| bases.question(*id).unwrap())
+            .map(|q| (q.domaine_id, q.niveau))
+            .collect();
+        let (calc, writer) = (domaines[0].id, domaines[1].id);
+        assert_eq!(lues, [(writer, 2), (calc, 1), (writer, 2)]);
     }
 
     #[test]

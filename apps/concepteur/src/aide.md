@@ -66,6 +66,14 @@ Le ET passe avant le OU. ET et OU s'écrivent en majuscules. La ligne sous les c
 
 Les filtres restent en place quand vous ouvrez une question. Ils ne changent que l'affichage : les tirages, les PDF et les paquets n'en tiennent pas compte. « Effacer les filtres » réaffiche tout.
 
+## Modifier plusieurs questions à la fois
+
+1. Cochez les questions dans la colonne de gauche de la liste. **Tout sélectionner** coche toutes les questions affichées : utilisez d'abord les filtres pour n'afficher que celles qui vous intéressent. **Tout désélectionner** les décoche.
+2. Au-dessus de la liste, choisissez le nouveau **domaine**, le nouveau **niveau**, ou les deux. Ce qui reste sur « Inchangé » n'est pas modifié.
+3. **Appliquer** : toutes les questions cochées sont modifiées. « Annuler la modification » rend à chacune son domaine et son niveau d'avant, tant que vous n'avez pas quitté la liste.
+
+Seules les questions affichées sont modifiées : une question masquée par un filtre est décochée. Si une question vient d'une base qui n'a pas encore le domaine choisi, il y est créé.
+
 ## Bilan
 
 L'onglet **Bilan** compte les questions actives par domaine et par niveau, toutes bases ouvertes réunies.

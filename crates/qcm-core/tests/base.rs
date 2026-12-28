@@ -505,3 +505,36 @@ fn l_identifiant_d_une_question_supprimee_ne_ressert_pas() {
     assert!(base.question(derniere).is_err());
     assert_eq!(numeros(&base, &FiltreQuestions::default())[1].0, 2);
 }
+
+#[test]
+fn classer_plusieurs_questions_a_la_fois() {
+    let mut base = Base::en_memoire().unwrap();
+    let a = base.creer_domaine("A", "").unwrap().id;
+    let b = base.creer_domaine("B", "").unwrap().id;
+    let ids: Vec<i64> = ["Q1", "Q2", "Q3"]
+        .iter()
+        .map(|e| base.creer_question(&question_simple(a, 1, e)).unwrap())
+        .collect();
+    let classement = |base: &Base| -> Vec<(i64, u32)> {
+        ids.iter()
+            .map(|id| base.question(*id).unwrap())
+            .map(|q| (q.domaine_id, q.niveau))
+            .collect()
+    };
+
+    base.classer_questions(&ids[..2], Some(b), None).unwrap();
+    assert_eq!(classement(&base), [(b, 1), (b, 1), (a, 1)]);
+    base.classer_questions(&ids[1..], None, Some(3)).unwrap();
+    assert_eq!(classement(&base), [(b, 1), (b, 3), (a, 3)]);
+    // L'énoncé et les propositions ne changent pas.
+    let q = base.question(ids[1]).unwrap();
+    assert_eq!((q.enonce.as_str(), q.reponses.len()), ("Q2", 2));
+
+    // Une seule erreur, et rien n'est modifié.
+    assert!(base
+        .classer_questions(&[ids[0], 999], Some(a), Some(2))
+        .is_err());
+    assert!(base.classer_questions(&ids, None, Some(0)).is_err());
+    assert!(base.classer_questions(&ids, Some(999), None).is_err());
+    assert_eq!(classement(&base), [(b, 1), (b, 3), (a, 3)]);
+}

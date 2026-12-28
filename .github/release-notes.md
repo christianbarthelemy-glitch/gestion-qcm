@@ -1,5 +1,6 @@
 ## Nouveautés de la version 0.5
 
+- **Modifier plusieurs questions à la fois** dans le Concepteur : cochez des questions dans la liste, ou « Tout sélectionner » après avoir filtré, puis changez leur domaine, leur niveau ou les deux. La modification peut être annulée.
 - **Candidat pour Android**, sur téléphone et tablette : mêmes paquets, même mot de passe, mêmes copies d'examen que sous Windows et Linux, toujours sans Internet.
 - L'écran du Candidat s'adapte aux petites fenêtres et aux écrans tactiles.
 

@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Liste des questions avec filtres, activation et suppression.
+  // Liste des questions avec filtres, activation, suppression et modification groupée.
+  import { untrack } from "svelte";
   import { api, enErreur, type Domaine, type InfoBase, type Resume } from "./api";
   import { dossiers } from "./dossiers.svelte";
-  import { effacerFiltres, filtres } from "./filtres.svelte";
+  import { effacerFiltres, filtres, selection } from "./filtres.svelte";
   import { analyser, correspond, decrire, SEPARATEUR_DEFAUT, texteCherchable } from "./recherche";
   import Confirmation from "@qcm/commun/Confirmation.svelte";
 
@@ -65,6 +66,88 @@
   const titre = $derived(
     domaineChoisi === null ? "Toutes les questions" : (nomDomaine.get(domaineChoisi) ?? ""),
   );
+
+  // --------------------------------------------------------- modification groupée
+
+  const choisies = $derived(visibles.filter((r) => selection.has(r.id)));
+  const toutes = $derived(visibles.length > 0 && choisies.length === visibles.length);
+  // On ne modifie que ce qu'on voit : une question masquée par un filtre est décochée.
+  $effect(() => {
+    const affichees = new Set(visibles.map((r) => r.id));
+    untrack(() => {
+      for (const id of [...selection]) if (!affichees.has(id)) selection.delete(id);
+    });
+  });
+
+  let nouveauDomaine = $state<number | null>(null);
+  let nouveauNiveau = $state<number | null>(null);
+  let enCours = $state(false);
+  /** Dernière modification groupée, avec le classement d'avant pour pouvoir l'annuler. */
+  let faite = $state.raw<{ texte: string; avant: Resume[] } | null>(null);
+
+  const niveauValide = $derived(
+    nouveauNiveau == null || (Number.isInteger(nouveauNiveau) && nouveauNiveau >= 1 && nouveauNiveau <= 99),
+  );
+  const applicable = $derived(
+    choisies.length > 0 && !enCours && niveauValide && (nouveauDomaine !== null || nouveauNiveau != null),
+  );
+  const compte = (n: number) => `${n} question${n > 1 ? "s" : ""}`;
+
+  function cocher(id: number, oui: boolean) {
+    if (oui) selection.add(id);
+    else selection.delete(id);
+  }
+
+  function toutCocher(oui: boolean) {
+    if (oui) for (const r of visibles) selection.add(r.id);
+    else selection.clear();
+  }
+
+  async function classer() {
+    erreur = "";
+    enCours = true;
+    const avant = choisies;
+    const domaine = nouveauDomaine;
+    const niveau = nouveauNiveau ?? null;
+    try {
+      await api.classerQuestions(avant.map((r) => r.id), domaine, niveau);
+      const valeurs = [
+        domaine !== null ? `domaine « ${nomDomaine.get(domaine)} »` : "",
+        niveau !== null ? `niveau ${niveau}` : "",
+      ].filter(Boolean);
+      faite = { texte: `${compte(avant.length)} : ${valeurs.join(", ")}.`, avant };
+      selection.clear();
+      nouveauDomaine = null;
+      nouveauNiveau = null;
+    } catch (e) {
+      erreur = enErreur(e).message;
+    }
+    enCours = false;
+    onModifie();
+  }
+
+  /** Rend à chaque question le domaine et le niveau qu'elle avait. */
+  async function annulerClassement() {
+    erreur = "";
+    enCours = true;
+    const presentes = new Set(resumes.map((r) => r.id));
+    const groupes = new Map<string, Resume[]>();
+    for (const r of faite!.avant) {
+      if (!presentes.has(r.id)) continue;
+      const cle = `${r.domaine_id}/${r.niveau}`;
+      groupes.set(cle, [...(groupes.get(cle) ?? []), r]);
+    }
+    try {
+      for (const g of groupes.values()) {
+        await api.classerQuestions(g.map((r) => r.id), g[0].domaine_id, g[0].niveau);
+      }
+      faite = null;
+    } catch (e) {
+      erreur = enErreur(e).message;
+    }
+    enCours = false;
+    onModifie();
+  }
 
   async function basculer(r: Resume) {
     erreur = "";
@@ -165,6 +248,14 @@
 
   {#if erreur}<p class="erreur">{erreur}</p>{/if}
 
+  {#if faite}
+    <p class="faite" role="status">
+      <span>Modification faite. {faite.texte}</span>
+      <button onclick={annulerClassement} disabled={enCours}>Annuler la modification</button>
+      <button class="lien" onclick={() => (faite = null)}>Fermer</button>
+    </p>
+  {/if}
+
   {#if domaines.length === 0}
     <p class="vide">Commencez par créer un domaine dans la colonne de gauche, par exemple « Réseaux ».</p>
   {:else if visibles.length === 0 && resumes.length > 0}
@@ -172,10 +263,34 @@
   {:else if visibles.length === 0}
     <p class="vide">Aucune question pour le moment. Utilisez « Nouvelle question » pour en créer une.</p>
   {:else}
+    <div class="groupe" role="group" aria-label="Modifier plusieurs questions">
+      <button onclick={() => toutCocher(true)} disabled={toutes}>Tout sélectionner</button>
+      <button onclick={() => toutCocher(false)} disabled={choisies.length === 0}>Tout désélectionner</button>
+      <span class={["nombre", { discret: choisies.length === 0 }]} aria-live="polite">
+        {choisies.length === 0 ? "Aucune cochée" : `${choisies.length} sélectionnée${choisies.length > 1 ? "s" : ""}`}
+      </span>
+      <!-- Toujours présents : la liste ne doit pas bouger sous la souris quand on coche. -->
+      <label>Domaine
+        <select bind:value={nouveauDomaine} disabled={choisies.length === 0}>
+          <option value={null}>Inchangé</option>
+          {#each domaines as d (d.id)}<option value={d.id}>{d.nom}</option>{/each}
+        </select>
+      </label>
+      <label>Niveau
+        <input type="number" min="1" max="99" placeholder="Inchangé" title="De 1 à 99" class={{ invalide: !niveauValide }}
+          disabled={choisies.length === 0} bind:value={nouveauNiveau} />
+      </label>
+      <button class="principal" disabled={!applicable} onclick={classer}>Appliquer</button>
+    </div>
     <div class="defilement">
       <table>
         <thead>
           <tr>
+            <th class="l-case">
+              <input type="checkbox" checked={toutes} indeterminate={choisies.length > 0 && !toutes}
+                aria-label="Sélectionner toutes les questions affichées"
+                onchange={(e) => toutCocher(e.currentTarget.checked)} />
+            </th>
             <th class="l-numero" title="Numéro d'ordre de la question dans sa base">N°</th>
             <th>Énoncé</th>
             {#if domaineChoisi === null}<th class="l-domaine">Domaine</th>{/if}
@@ -187,7 +302,13 @@
         </thead>
         <tbody>
           {#each visibles as r (r.id)}
-            <tr class={{ desactivee: !r.active }}>
+            <tr class={{ desactivee: !r.active, choisie: selection.has(r.id) }}>
+              <td class="cocher">
+                <label>
+                  <input type="checkbox" checked={selection.has(r.id)} aria-label={`Sélectionner la question n° ${r.numero}`}
+                    onchange={(e) => cocher(r.id, e.currentTarget.checked)} />
+                </label>
+              </td>
               <td class="numero">{r.numero}</td>
               <td class="enonce">
                 <button class="lien" onclick={() => onModifier(r.id)} title="Modifier la question">
@@ -293,6 +414,63 @@
     border-collapse: collapse;
     /* Colonnes de largeur fixe : l'énoncé prend la place qui reste, sans déborder. */
     table-layout: fixed;
+  }
+  .groupe {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 10px;
+    background: var(--fond);
+    border-radius: 6px;
+  }
+  .nombre {
+    min-width: 130px;
+    font-weight: 600;
+  }
+  .groupe select {
+    width: 150px;
+    margin-left: 4px;
+  }
+  .groupe input {
+    width: 96px;
+    margin-left: 4px;
+  }
+  .groupe .invalide {
+    border-color: var(--danger);
+  }
+  .faite {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--succes-clair);
+    color: var(--succes);
+  }
+  .l-case {
+    width: 40px;
+  }
+  /* Toute la cellule se clique, pas seulement la petite case. */
+  .cocher {
+    padding: 0;
+  }
+  .cocher label {
+    display: block;
+    padding: 8px;
+    cursor: pointer;
+  }
+  .l-case input,
+  .cocher input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    vertical-align: middle;
+  }
+  .choisie td {
+    background: var(--accent-clair);
   }
   .l-numero {
     width: 52px;
