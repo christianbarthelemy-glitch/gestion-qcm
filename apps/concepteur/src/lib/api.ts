@@ -42,6 +42,8 @@ export interface Question {
 
 export interface Resume {
   id: number;
+  /** Numéro d'ordre dans sa base ; il change si une question précédente est supprimée. */
+  numero: number;
   domaine_id: number;
   niveau: number;
   type_question: TypeQuestion;

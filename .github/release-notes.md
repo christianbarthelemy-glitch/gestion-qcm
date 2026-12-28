@@ -1,6 +1,9 @@
-## Correction de la version 0.3.1
+## Nouveautés de la version 0.4
 
-- **Linux** : la barre de défilement ne recouvre plus les boutons placés au bord des listes. La croix **×** qui ferme une base réagit de nouveau quand beaucoup de bases sont ouvertes.
+- **Numéro de question** : dans le Concepteur, chaque question porte son numéro d'ordre dans sa base. Il s'affiche dans la liste, filtrée ou non, et en haut de la question en cours de modification. Supprimer une question renumérote les suivantes, sans gêner la correction des sujets PDF et des copies d'examen déjà produits.
+- **Retirer une base de la liste** : le bouton **Retirer…** permet de cocher une ou plusieurs bases, et la croix **×** de chaque ligne est plus grande. Les fichiers sont conservés, et « Annuler le retrait » remet la base dans la liste.
+
+Les bases existantes sont numérotées automatiquement et restent utilisables avec la version 0.3.
 
 ## Nouveautés de la version 0.3
 
@@ -15,8 +18,8 @@ Les bases de questions et les paquets de la version 0.2 restent compatibles.
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM Concepteur_0.3.1_x64-setup.exe` | Les formateurs qui rédigent les questions |
-| `QCM Candidat_0.3.1_x64-setup.exe` | Les postes des candidats (sans Internet) |
+| `QCM Concepteur_0.4.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
+| `QCM Candidat_0.4.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
 
 Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléchargement pendant l'installation.
 

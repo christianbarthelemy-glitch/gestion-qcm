@@ -75,7 +75,42 @@
     for (const chemin of chemins) await utiliser(chemin);
   }
 
-  const fermerBase = (uid: number) => changerBases(() => api.fermerBase(uid));
+  /** Dernières bases retirées de la liste, tant qu'on peut encore annuler. */
+  let retirees = $state<{ bases: InfoBase[]; travail: number | null } | null>(null);
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
+
+  function oublierRetrait() {
+    clearTimeout(minuterie);
+    retirees = null;
+  }
+
+  /** Retire des bases de la liste ; leurs fichiers restent intacts. */
+  async function retirerBases(uids: number[]) {
+    oublierRetrait();
+    const avant = bases;
+    await changerBases(async () => {
+      let restantes = bases;
+      for (const uid of uids) restantes = await api.fermerBase(uid);
+      return restantes;
+    });
+    const parties = avant.filter((b) => !bases.some((r) => r.uid === b.uid));
+    if (parties.length) {
+      retirees = { bases: parties, travail: avant.find((b) => b.travail)?.uid ?? null };
+      minuterie = setTimeout(oublierRetrait, 15000);
+    }
+  }
+
+  async function annulerRetrait() {
+    const { bases: aRouvrir, travail } = retirees!;
+    oublierRetrait();
+    await changerBases(async () => {
+      let ouvertes = bases;
+      for (const b of aRouvrir) ouvertes = await api.ouvrirBase(b.chemin);
+      if (ouvertes.some((b) => b.uid === travail)) ouvertes = await api.choisirBaseTravail(travail!);
+      return ouvertes;
+    });
+  }
+
   const choisirTravail = (uid: number) => changerBases(() => api.choisirBaseTravail(uid));
 
   async function nouvelleBase() {
@@ -84,9 +119,10 @@
     await utiliser(chemin);
   }
 
-  function fermerEdition(enregistree: boolean) {
+  function fermerEdition() {
     edition = undefined;
-    if (enregistree) recharger();
+    // Même après « Fermer sans enregistrer » : des questions ont pu être créées à la chaîne.
+    recharger();
   }
 
   onMount(async () => {
@@ -155,7 +191,7 @@
   {:else}
     <main class="questions">
       <div class="gauche">
-        <Bases {bases} onOuvrir={ouvrirBase} onNouvelle={nouvelleBase} onFermer={fermerBase} onTravail={choisirTravail} />
+        <Bases {bases} onOuvrir={ouvrirBase} onNouvelle={nouvelleBase} onRetirer={retirerBases} onTravail={choisirTravail} />
         <Domaines
           {domaines}
           {nombres}
@@ -171,6 +207,7 @@
           domaineParDefaut={domaineChoisi}
           {bases}
           baseQuestion={resumes.find((r) => r.id === edition)?.base ?? ""}
+          numero={resumes.find((r) => r.id === edition)?.numero ?? null}
           onTermine={fermerEdition}
         />
       {:else}
@@ -186,6 +223,19 @@
         />
       {/if}
     </main>
+  {/if}
+
+  {#if retirees}
+    <div class="retrait carte" role="status">
+      <span>
+        {#if retirees.bases.length === 1}
+          <strong>{retirees.bases[0].nom}</strong> retirée de la liste. Son fichier est conservé.
+        {:else}
+          <strong>{retirees.bases.length} bases</strong> retirées de la liste. Leurs fichiers sont conservés.
+        {/if}
+      </span>
+      <button onclick={annulerRetrait}>Annuler le retrait</button>
+    </div>
   {/if}
 </div>
 
@@ -275,6 +325,23 @@
   .seul {
     display: flex;
     flex-direction: column;
+  }
+  .retrait button {
+    white-space: nowrap;
+  }
+  .retrait {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 90vw;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 16px;
+    box-shadow: 0 4px 16px rgba(20, 24, 32, 0.2);
+    z-index: 5;
   }
   .accueil {
     flex: none;

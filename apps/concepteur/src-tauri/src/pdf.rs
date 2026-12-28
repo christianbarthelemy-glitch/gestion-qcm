@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 
 use qcm_core::{CritereSerie, Image};
 use qcm_interface::{CritereDto, ErreurApi, ImageDto, TypeDto};
-use qcm_pdf::{corrige, lire_copie, sujet, EnTete};
+use qcm_pdf::{corrige, lire_copie, sujet, CopiePdf, EnTete};
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::bases::{decoder, global};
+use crate::bases::{decoder, global, Bases};
 use crate::{Etat, Reponse};
 
 const PARAMETRE_EN_TETE: &str = "pdf_en_tete";
@@ -162,7 +162,10 @@ pub struct PdfCorrige {
 }
 
 fn corriger_un(etat: &Etat, octets: &[u8]) -> Reponse<PdfCorrige> {
-    let copie = pdf(lire_copie(octets))?;
+    etat.avec_bases(|b| corriger_copie(b, pdf(lire_copie(octets))?))
+}
+
+fn corriger_copie(bases: &Bases, copie: CopiePdf) -> Reponse<PdfCorrige> {
     let mut resultat = PdfCorrige {
         nom: copie.nom,
         prenom: copie.prenom,
@@ -172,10 +175,10 @@ fn corriger_un(etat: &Etat, octets: &[u8]) -> Reponse<PdfCorrige> {
     };
     // Les sujets produits avant l'ouverture de plusieurs bases portent les identifiants de
     // la base de travail ; on les traduit en identifiants globaux.
-    let uid_travail = etat.avec_bases(|b| Ok(b.travail()?.uid)).unwrap_or(0);
+    let uid_travail = bases.travail().map(|o| o.uid).unwrap_or(0);
     for r in &copie.reponses {
         let ancien = decoder(r.question_id).0 == 0;
-        let question = etat.avec_bases(|b| b.question(r.question_id)).ok();
+        let question = bases.question(r.question_id).ok();
         let choix_globaux: Vec<i64> = if ancien {
             r.choix.iter().map(|c| global(uid_travail, *c)).collect()
         } else {
@@ -242,5 +245,47 @@ mod tests {
             chemin_corrige(Path::new("/tmp/serie.pdf")),
             PathBuf::from("/tmp/serie-corrige.pdf")
         );
+    }
+
+    #[test]
+    fn un_sujet_reste_corrigeable_apres_renumerotation() {
+        use qcm_core::{Base, Question, Reponse as Prop, TypeQuestion};
+        let mut base = Base::en_memoire().unwrap();
+        let d = base.creer_domaine("D", "").unwrap().id;
+        let nouvelle = |e: &str| {
+            Question::nouvelle(
+                d,
+                1,
+                TypeQuestion::Unique,
+                e,
+                vec![Prop::texte("oui", true), Prop::texte("non", false)],
+            )
+        };
+        for e in ["A", "B", "C", "D"] {
+            base.creer_question(&nouvelle(e)).unwrap();
+        }
+        let mut bases = Bases::default();
+        bases.ajouter("/a.db".into(), base).unwrap();
+        let questions = bases.questions_actives(&[]).unwrap();
+        let octets = sujet(&EnTete::default(), &questions).unwrap();
+
+        // Après l'impression : A et D sont supprimées, une autre question est créée.
+        for locale in [1, 4] {
+            bases.ouvertes[0].base.supprimer_question(locale).unwrap();
+        }
+        bases.ouvertes[0]
+            .base
+            .creer_question(&nouvelle("E"))
+            .unwrap();
+
+        // Le candidat a tout juste.
+        let mut copie = lire_copie(&octets).unwrap();
+        for (r, q) in copie.reponses.iter_mut().zip(&questions) {
+            assert_eq!(Some(r.question_id), q.id);
+            r.choix = vec![q.reponses[0].id.unwrap()];
+        }
+        let resultat = corriger_copie(&bases, copie).unwrap();
+        assert_eq!(resultat.justes, 2);
+        assert_eq!(resultat.modifiees, [1, 4]);
     }
 }

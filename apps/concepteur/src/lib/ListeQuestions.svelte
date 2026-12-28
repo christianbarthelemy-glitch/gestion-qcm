@@ -176,6 +176,7 @@
       <table>
         <thead>
           <tr>
+            <th class="l-numero" title="Numéro d'ordre de la question dans sa base">N°</th>
             <th>Énoncé</th>
             {#if domaineChoisi === null}<th class="l-domaine">Domaine</th>{/if}
             <th class="l-niveau">Niveau</th>
@@ -187,6 +188,7 @@
         <tbody>
           {#each visibles as r (r.id)}
             <tr class={{ desactivee: !r.active }}>
+              <td class="numero">{r.numero}</td>
               <td class="enonce">
                 <button class="lien" onclick={() => onModifier(r.id)} title="Modifier la question">
                   {r.enonce || "(énoncé en image)"}
@@ -214,8 +216,8 @@
 
 {#if aSupprimer}
   <Confirmation
-    titre="Supprimer la question ?"
-    message="La question, ses propositions et ses images seront supprimées définitivement. Pour la retirer des tirages sans la perdre, utilisez plutôt « Désactiver »."
+    titre={`Supprimer la question n° ${aSupprimer.numero} ?`}
+    message="La question, ses propositions et ses images seront supprimées définitivement, et les questions suivantes de la base seront renumérotées. Pour la retirer des tirages sans la perdre, utilisez plutôt « Désactiver »."
     onConfirmer={supprimer}
     onAnnuler={() => (aSupprimer = null)}
   />
@@ -291,6 +293,13 @@
     border-collapse: collapse;
     /* Colonnes de largeur fixe : l'énoncé prend la place qui reste, sans déborder. */
     table-layout: fixed;
+  }
+  .l-numero {
+    width: 52px;
+  }
+  .numero {
+    color: var(--discret);
+    font-variant-numeric: tabular-nums;
   }
   .l-domaine {
     width: 130px;

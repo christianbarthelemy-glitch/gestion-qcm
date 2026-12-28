@@ -82,6 +82,11 @@ ALTER TABLE export ADD COLUMN corrige BLOB;
 CREATE UNIQUE INDEX export_id_paquet ON export (id_paquet);
 "#;
 
+/// Paramètre qui retient le plus grand identifiant de question déjà supprimé. Un identifiant
+/// n'est jamais réattribué : un sujet PDF déjà imprimé ne peut pas être corrigé avec une
+/// autre question que la sienne.
+const PARAMETRE_DERNIER_ID: &str = "dernier_id_question";
+
 /// Critères de recherche des questions dans le Concepteur.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FiltreQuestions {
@@ -128,7 +133,11 @@ pub struct NouvelExport<'a> {
 /// Une ligne de la liste des questions du Concepteur.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResumeQuestion {
+    /// Identifiant interne : fixe, il rattache les PDF et les copies déjà produits.
     pub id: i64,
+    /// Numéro d'ordre dans la base, de 1 au nombre de questions. Il est calculé à la
+    /// lecture : supprimer une question renumérote donc les suivantes.
+    pub numero: usize,
     pub domaine_id: i64,
     pub niveau: u32,
     pub type_question: TypeQuestion,
@@ -303,9 +312,10 @@ impl Base {
         valider(question).map_err(Erreur::Validation)?;
         self.domaine(question.domaine_id)?;
         let tx = self.conn.transaction()?;
+        let id = dernier_id_question(&tx)? + 1;
         tx.execute(
-            "INSERT INTO question (domaine_id, niveau, type, enonce, explication, active)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO question (id, domaine_id, niveau, type, enonce, explication, active)
+             VALUES (?7, ?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 question.domaine_id,
                 question.niveau,
@@ -313,9 +323,9 @@ impl Base {
                 question.enonce,
                 question.explication,
                 question.active,
+                id,
             ],
         )?;
-        let id = tx.last_insert_rowid();
         inserer_contenu(&tx, id, question)?;
         tx.commit()?;
         Ok(id)
@@ -357,7 +367,10 @@ impl Base {
         Ok(())
     }
 
+    /// Supprime une question. Les numéros des suivantes diminuent de un ; leurs identifiants
+    /// ne changent pas.
     pub fn supprimer_question(&self, id: i64) -> Resultat<()> {
+        self.retenir_dernier_id()?;
         if self
             .conn
             .execute("DELETE FROM question WHERE id = ?1", [id])?
@@ -369,6 +382,12 @@ impl Base {
             });
         }
         Ok(())
+    }
+
+    /// À appeler avant de supprimer des questions : leurs identifiants ne resserviront pas.
+    pub(crate) fn retenir_dernier_id(&self) -> Resultat<()> {
+        let dernier = dernier_id_question(&self.conn)?;
+        self.definir_parametre(PARAMETRE_DERNIER_ID, &dernier.to_string())
     }
 
     /// Active ou désactive une question sans la supprimer.
@@ -499,20 +518,22 @@ impl Base {
             .collect()
     }
 
-    /// Résumé des questions pour la liste du Concepteur, sans charger les images.
+    /// Résumé des questions pour la liste du Concepteur, dans l'ordre de leurs numéros et
+    /// sans charger les images. Le filtre ne change pas les numéros.
     pub fn resumes(&self, filtre: &FiltreQuestions) -> Resultat<Vec<ResumeQuestion>> {
         let mut req = self.conn.prepare(
             "SELECT q.id, q.domaine_id, q.niveau, q.type, q.enonce, q.active, q.modifie_le,
                     (SELECT COUNT(*) FROM reponse r WHERE r.question_id = q.id),
                     (SELECT COUNT(*) FROM image i WHERE i.question_id = q.id)
                   + (SELECT COUNT(*) FROM image i JOIN reponse r ON r.id = i.reponse_id
-                     WHERE r.question_id = q.id)
-             FROM question q
+                     WHERE r.question_id = q.id),
+                    q.numero
+             FROM (SELECT *, ROW_NUMBER() OVER (ORDER BY id) AS numero FROM question) q
              WHERE (?1 IS NULL OR q.domaine_id = ?1)
                AND (?2 IS NULL OR q.niveau >= ?2)
                AND (?3 IS NULL OR q.niveau <= ?3)
                AND (?4 = 0 OR q.active = 1)
-             ORDER BY q.domaine_id, q.niveau, q.id",
+             ORDER BY q.numero",
         )?;
         let resumes = req
             .query_map(
@@ -526,6 +547,7 @@ impl Base {
                     let code: String = r.get(3)?;
                     Ok(ResumeQuestion {
                         id: r.get(0)?,
+                        numero: r.get::<_, i64>(9)? as usize,
                         domaine_id: r.get(1)?,
                         niveau: r.get(2)?,
                         type_question: TypeQuestion::depuis_code(&code)
@@ -714,6 +736,17 @@ impl Base {
         )?;
         Ok(())
     }
+}
+
+/// Le plus grand identifiant de question attribué dans cette base, supprimées comprises.
+fn dernier_id_question(conn: &Connection) -> Resultat<i64> {
+    Ok(conn.query_row(
+        "SELECT MAX(
+            (SELECT COALESCE(MAX(id), 0) FROM question),
+            COALESCE((SELECT CAST(valeur AS INTEGER) FROM parametre WHERE cle = ?1), 0))",
+        [PARAMETRE_DERNIER_ID],
+        |r| r.get(0),
+    )?)
 }
 
 /// Insère les réponses et les images d'une question déjà présente dans `question`.
