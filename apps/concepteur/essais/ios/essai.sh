@@ -43,9 +43,14 @@ expliquer() {
 }
 
 (cd "$ICI" && xcodegen -q)
-TEST_RUNNER_CAPTURES="$CAPTURES" xcodebuild test -quiet -project "$ICI/EssaiConcepteur.xcodeproj" \
-  -scheme EssaiConcepteur -destination "id=$appareil" -derivedDataPath /tmp/essai-xcode \
-  CODE_SIGNING_ALLOWED=NO || { expliquer; exit 1; }
+essayer() {
+  TEST_RUNNER_CAPTURES="$CAPTURES" xcodebuild test -quiet -project "$ICI/EssaiConcepteur.xcodeproj" \
+    -scheme EssaiConcepteur -destination "id=$appareil" -derivedDataPath /tmp/essai-xcode \
+    CODE_SIGNING_ALLOWED=NO
+}
+# Sur un Mac chargé, XCTest renonce parfois avant même d'ouvrir l'application : dans ce seul cas,
+# sans aucune capture, on recommence une fois.
+essayer || { [ ! -f "$CAPTURES/01-accueil.png" ] && [ ! -f "$CAPTURES/echec.txt" ] && essayer; } || { expliquer; exit 1; }
 
 # Les fichiers produits, pris dans le dossier visible depuis Fichiers.
 ls -R "$documents"

@@ -30,9 +30,14 @@ xcrun simctl launch "$ipad" fr.qcm.candidat
 sleep 15
 xcrun simctl terminate "$ipad" fr.qcm.candidat
 
-TEST_RUNNER_CAPTURES="$CAPTURES" xcodebuild test -quiet -project "$ICI/EssaiCandidat.xcodeproj" \
-  -scheme EssaiCandidat -destination "id=$ipad" -derivedDataPath /tmp/essai-xcode \
-  CODE_SIGNING_ALLOWED=NO || { cat "$CAPTURES/echec.txt"; exit 1; }
+essayer() {
+  TEST_RUNNER_CAPTURES="$CAPTURES" xcodebuild test -quiet -project "$ICI/EssaiCandidat.xcodeproj" \
+    -scheme EssaiCandidat -destination "id=$ipad" -derivedDataPath /tmp/essai-xcode \
+    CODE_SIGNING_ALLOWED=NO
+}
+# Sur un Mac chargé, XCTest renonce parfois avant même d'ouvrir l'application : dans ce seul cas,
+# sans aucune capture, on recommence une fois.
+essayer || { [ ! -f "$CAPTURES/01-accueil.png" ] && [ ! -f "$CAPTURES/echec.txt" ] && essayer; } || { cat "$CAPTURES/echec.txt"; exit 1; }
 
 # La copie, prise dans le dossier visible depuis Fichiers, se corrige comme dans le Concepteur.
 copies=("$documents/Copies QCM/"*.qcmr)
