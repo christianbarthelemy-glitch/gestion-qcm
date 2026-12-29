@@ -45,6 +45,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Homebrew n'a plus de paquets tout prêts pour les Mac Intel et compilerait ces outils
+      # pendant une demi-heure. idevicesyslog ne sert qu'avec un appareil branché, mais Tauri l'exige.
+      - name: Outils de Tauri pour iOS
+        run: |
+          mkdir -p "$RUNNER_TEMP/outils" && cd "$RUNNER_TEMP/outils"
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip
+          printf '#!/bin/sh\nexit 0\n' > xcodegen/bin/idevicesyslog
+          chmod +x xcodegen/bin/*
+          echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
       # Le projet Xcode n'a aucune retouche : il est refait à chaque fois à partir de la
       # configuration de Tauri (tauri.conf.json, Info.ios.plist).
       - name: Projet Xcode et icône
