@@ -81,3 +81,11 @@ jobs:
         with:
           name: captures-ios-${{ inputs.appli }}
           path: captures
+      # PROVISOIRE : captures lisibles dans le journal.
+      - if: always() && inputs.appli == 'concepteur'
+        run: |
+          find captures -name '*.png' | sort | while read -r f; do
+            sips -Z 900 -s format jpeg -s formatOptions 60 "$f" --out /tmp/i.jpg >/dev/null
+            n=$(echo "$f" | tr ' /' '__')
+            base64 -i /tmp/i.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/IMG $n /"; echo
+          done

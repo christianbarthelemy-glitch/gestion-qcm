@@ -41,11 +41,15 @@ def ecarter_alerte_systeme():
 
 
 def chercher(texte, exact=False):
-    """Dernier élément à l'écran qui porte ce texte : une fenêtre passe avant la page dessous."""
-    for critere in ("text", "description") if exact else ("textContains", "descriptionContains"):
-        elements = d(**{critere: texte})
-        if elements.count:
-            return elements[elements.count - 1]
+    """Dernier élément à l'écran qui porte ce texte : une fenêtre passe avant la page dessous.
+
+    Un bouton passe avant un texte qui le cite (« Bases et domaines », « Envoyer une copie… »).
+    """
+    for classe in ({"className": "android.widget.Button"}, {}):
+        for critere in ("text", "description") if exact else ("textContains", "descriptionContains"):
+            elements = d(**{critere: texte}, **classe)
+            if elements.count:
+                return elements[elements.count - 1]
     return None
 
 
@@ -113,17 +117,18 @@ def fermer_clavier():
 
 def saisir(champ, texte):
     # Le texte passe par le presse-papiers et peut se perdre si le clavier n'est pas encore prêt.
+    # Le champ n'est cherché qu'une fois : rempli, il ne porte plus le texte qui l'a fait trouver.
+    x, y = champ.center()
+    d.click(x, y)
     for _ in range(4):
-        ecarter_alerte_systeme()
-        champ.click()
         time.sleep(1)
         d.send_keys(texte, clear=True)
         time.sleep(1)
-        try:
-            if champ.get_text():
-                break
-        except u2.exceptions.UiObjectNotFoundError:
-            pass
+        actif = d(className="android.widget.EditText", focused=True)
+        if actif.exists and actif.get_text():
+            break
+        ecarter_alerte_systeme()
+        d.click(x, y)
     fermer_clavier()
 
 
