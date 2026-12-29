@@ -116,6 +116,9 @@ final class EssaiConcepteur: XCTestCase {
         toucher("Ouvrir…")
         toucher("Importer un fichier")
         let base = element("essai-import", .cell)
+        // Sur iPhone, le sélecteur s'ouvre sur « Récents » ; l'iPad montre déjà les emplacements.
+        let explorer = app.buttons["Explorer"]
+        if !base.waitForExistence(timeout: 4) && explorer.exists { explorer.tap() }
         for etape in ["Sur mon i", "QCM Concepteur"] where !base.waitForExistence(timeout: 4) {
             let e = element(etape, .cell)
             if e.waitForExistence(timeout: 4) { e.tap() }

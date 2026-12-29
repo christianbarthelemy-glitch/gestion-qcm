@@ -23,6 +23,11 @@ documents=$(xcrun simctl get_app_container "$appareil" fr.qcm.concepteur data)/D
 mkdir -p "$documents"
 "${OUTIL[@]}" base "$documents/essai-import.db"
 
+# Le tout premier lancement peut dépasser le délai de XCTest sur un appareil simulé froid.
+xcrun simctl launch "$appareil" fr.qcm.concepteur
+sleep 15
+xcrun simctl terminate "$appareil" fr.qcm.concepteur
+
 # Après un échec : l'écran, puis ce que l'application a écrit et les rapports d'arrêt.
 expliquer() {
   cat "$CAPTURES/echec.txt" || true
