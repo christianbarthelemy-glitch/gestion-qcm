@@ -5,7 +5,10 @@ use objc2::runtime::AnyObject;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{NSArray, NSString, NSURL};
-use objc2_ui_kit::{UIActivityViewController, UIPopoverArrowDirection, UIView, UIViewController};
+use objc2_ui_kit::{
+    UIActivityViewController, UIModalPresentationStyle, UIPopoverArrowDirection, UIView,
+    UIViewController,
+};
 use tauri::{AppHandle, Manager};
 
 /// « iPhone » ou « iPad », comme l'app Fichiers nomme l'appareil.
@@ -58,12 +61,11 @@ pub fn partager(app: &AppHandle, chemins: Vec<String>) -> tauri::Result<()> {
                 None,
             )
         };
-        // Sur iPad, la feuille est une bulle : sans point d'ancrage, l'application s'arrête.
-        // Sur iPhone, ce même ancrage la réduirait à un coin de l'écran.
-        let bulle = (appareil() == "iPad")
-            .then(|| feuille.popoverPresentationController())
-            .flatten();
-        if let Some(bulle) = bulle {
+        if appareil() == "iPhone" {
+            // Laissée à elle-même, iOS 26 écrase la feuille dans un coin de l'écran.
+            feuille.setModalPresentationStyle(UIModalPresentationStyle::FormSheet);
+        } else if let Some(bulle) = feuille.popoverPresentationController() {
+            // Sur iPad, la feuille est une bulle : sans point d'ancrage, l'application s'arrête.
             let taille = vue.bounds().size;
             let centre = CGPoint::new(taille.width / 2.0, taille.height / 2.0);
             bulle.setSourceView(Some(vue));
