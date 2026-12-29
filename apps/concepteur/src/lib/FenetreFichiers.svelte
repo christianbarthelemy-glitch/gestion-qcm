@@ -79,7 +79,7 @@
 {#if d}
   <div class="voile" {@attach horsPage}>
     {#if d.type === "nom"}
-      <div class="carte fenetre" role="dialog" aria-modal="true" aria-labelledby="fichiers-titre">
+      <div class="carte fenetre nom-fichier" role="dialog" aria-modal="true" aria-labelledby="fichiers-titre">
       <form onsubmit={(e) => { e.preventDefault(); valider(); }}>
         <h2 id="fichiers-titre">{d.titre}</h2>
         <!-- svelte-ignore a11y_autofocus -->
@@ -149,6 +149,11 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+  /* En haut, pour que le clavier ne couvre pas les boutons. */
+  .nom-fichier {
+    align-self: start;
+    margin-top: 12vh;
   }
   h2 {
     font-size: 18px;

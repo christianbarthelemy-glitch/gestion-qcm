@@ -60,8 +60,8 @@ final class EssaiConcepteur: XCTestCase {
             let y = e.frame.midY
             if y > ecran.height * 0.12 && y < ecran.height * 0.93 && e.isHittable { return }
             let haut = y < ecran.height * 0.5
-            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: haut ? 0.45 : 0.7))
-            let vers = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: haut ? 0.7 : 0.45))
+            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: haut ? 0.3 : 0.5))
+            let vers = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: haut ? 0.5 : 0.3))
             de.press(forDuration: 0.05, thenDragTo: vers)
         }
     }
@@ -95,9 +95,15 @@ final class EssaiConcepteur: XCTestCase {
     /// Fenêtre qui demande le nom d'un fichier, déjà rempli : on garde le nom proposé.
     func accepterNom(_ titre: String) {
         trouver(titre)
+        capture("nom-\(titre)")
         fermerClavier()
         let boutons = app.buttons.matching(NSPredicate(format: "label == 'Enregistrer'"))
         boutons.element(boundBy: boutons.count - 1).tap()
+    }
+
+    /// Coche un bouton radio, par lui-même ou par son texte.
+    func choisir(_ texte: String) {
+        toucher(texte, element(texte, .radioButton).waitForExistence(timeout: 5) ? .radioButton : .staticText)
     }
 
     func fermerPartage(_ nom: String) {
@@ -133,8 +139,9 @@ final class EssaiConcepteur: XCTestCase {
         XCTAssert(base.waitForExistence(timeout: 10), "la base n'est pas dans le sélecteur")
         capture("02-selecteur")
         base.tap()
-        let ouvrir = app.buttons["Ouvrir"]
-        if ouvrir.waitForExistence(timeout: 3) && ouvrir.isEnabled { ouvrir.tap() }
+        // La fenêtre du Concepteur, dessous, a aussi un bouton « Ouvrir », grisé.
+        let ouvrir = app.buttons.matching(NSPredicate(format: "label == 'Ouvrir' AND enabled == true")).firstMatch
+        if ouvrir.waitForExistence(timeout: 5) { ouvrir.tap() }
         trouver("Réseaux", delai: 30)
         capture("03-bases")
         toucher("Liste")
@@ -182,10 +189,10 @@ final class EssaiConcepteur: XCTestCase {
         toucher("Réglages")
         trouver("Affichage")
         capture("09-reglages")
-        toucher("Grand écran", .radioButton)
+        choisir("Grand écran")
         trouver("Tester comme un candidat")
         capture("10-grand-ecran")
-        toucher("Automatique", .radioButton)
+        choisir("Automatique")
         XCTAssert(element("Tester comme un candidat").waitForNonExistence(timeout: 10))
         XCUIDevice.shared.orientation = .landscapeLeft
         toucher("Questions")
