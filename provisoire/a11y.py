@@ -29,7 +29,7 @@ def cdp():
         if r.get("id")==1: break
     w.close()
     return [(n["ignored"],n.get("role",{}).get("value")) for n in r["result"]["nodes"] if T in str(n.get("name",{}).get("value"))]
-for n,v in enumerate(["sansrole","sanstab","corps","bloc","absolu","tard","rattache","montre","sansrole","sansrole&sanstab","corps&sansrole"]):
+for n,v in enumerate(["base","corps","texte","occupe","absolu"]*5):
     adb("shell","am","force-stop",paquet)
     adb("shell",f"am start -a android.intent.action.VIEW -d 'http://10.0.2.2:8000/essai.html?{v}' {paquet}")
     try:

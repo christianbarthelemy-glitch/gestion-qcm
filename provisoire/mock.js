@@ -9,6 +9,8 @@ new MutationObserver(()=>{const e=document.querySelector('.fenetre');if(!e||e===
  if(V.includes('bloc'))v.style.display='block';
  if(V.includes('absolu'))v.style.position='absolute';
  if(V.includes('tard'))setTimeout(()=>e.append('fin'),2000);
+ if(V.includes('texte'))setTimeout(()=>{const x=document.createElement('span');x.textContent='.';e.append(x);setTimeout(()=>x.remove(),300)},300);
+ if(V.includes('occupe')){v.setAttribute('aria-busy','true');setTimeout(()=>v.removeAttribute('aria-busy'),300)}
  if(V.includes('rattache'))setTimeout(()=>v.parentNode.insertBefore(v,v.nextSibling),2000);
  if(V.includes('montre'))setTimeout(()=>{v.style.display='none';setTimeout(()=>v.style.display='',300)},1500);
 }).observe(document,{subtree:true,childList:true});
