@@ -11,10 +11,18 @@ final class EssaiConcepteur: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Seule la première erreur compte : décrire une application arrêtée en provoque une autre.
+    var echec = false
+
     override func record(_ issue: XCTIssue) {
-        capture("echec")
-        try? "\(issue.compactDescription)\n\(app.debugDescription)"
-            .write(to: captures.appendingPathComponent("echec.txt"), atomically: true, encoding: .utf8)
+        if !echec {
+            echec = true
+            capture("echec")
+            let etat = app.state
+            let ecran = etat == .runningForeground ? app.debugDescription : "application arrêtée"
+            try? "\(issue.compactDescription)\nétat \(etat.rawValue)\n\(ecran)"
+                .write(to: captures.appendingPathComponent("echec.txt"), atomically: true, encoding: .utf8)
+        }
         super.record(issue)
     }
 

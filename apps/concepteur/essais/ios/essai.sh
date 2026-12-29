@@ -23,10 +23,24 @@ documents=$(xcrun simctl get_app_container "$appareil" fr.qcm.concepteur data)/D
 mkdir -p "$documents"
 "${OUTIL[@]}" base "$documents/essai-import.db"
 
+# Après un échec : l'écran, puis ce que l'application a écrit et les rapports d'arrêt.
+expliquer() {
+  cat "$CAPTURES/echec.txt" || true
+  echo "--- journal de l'application"
+  xcrun simctl spawn "$appareil" log show --last 10m --style compact \
+    --predicate 'process == "QCM Concepteur" AND (messageType == error OR messageType == fault)' | tail -40 || true
+  echo "--- rapports d'arrêt"
+  find ~/Library/Logs/DiagnosticReports -name 'QCM*' -print -exec head -c 12000 {} \; || true
+  echo "--- nouveau lancement"
+  xcrun simctl launch --console --terminate-running-process "$appareil" fr.qcm.concepteur &
+  sleep 15
+  kill $! || true
+}
+
 (cd "$ICI" && xcodegen -q)
 TEST_RUNNER_CAPTURES="$CAPTURES" xcodebuild test -quiet -project "$ICI/EssaiConcepteur.xcodeproj" \
   -scheme EssaiConcepteur -destination "id=$appareil" -derivedDataPath /tmp/essai-xcode \
-  CODE_SIGNING_ALLOWED=NO || { cat "$CAPTURES/echec.txt"; exit 1; }
+  CODE_SIGNING_ALLOWED=NO || { expliquer; exit 1; }
 
 # Les fichiers produits, pris dans le dossier visible depuis Fichiers.
 ls -R "$documents"
