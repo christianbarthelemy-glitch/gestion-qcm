@@ -30,7 +30,7 @@ xcrun simctl terminate "$appareil" fr.qcm.concepteur
 
 # Après un échec : l'écran, puis ce que l'application a écrit et les rapports d'arrêt.
 expliquer() {
-  cat "$CAPTURES/echec.txt" || true
+  cat "$CAPTURES"/echec-*.txt || true
   echo "--- journal de l'application"
   xcrun simctl spawn "$appareil" log show --last 10m --style compact \
     --predicate 'process == "QCM Concepteur" AND (messageType == error OR messageType == fault)' | tail -40 || true
@@ -50,7 +50,7 @@ essayer() {
 }
 # Sur un Mac chargé, XCTest renonce parfois avant même d'ouvrir l'application : dans ce seul cas,
 # sans aucune capture, on recommence une fois.
-essayer || { [ ! -f "$CAPTURES/01-accueil.png" ] && [ ! -f "$CAPTURES/echec.txt" ] && essayer; } || { expliquer; exit 1; }
+essayer || { [ ! -f "$CAPTURES/01-accueil.png" ] && ! ls "$CAPTURES"/echec-*.txt 2>/dev/null && essayer; } || { expliquer; exit 1; }
 
 # Les fichiers produits, pris dans le dossier visible depuis Fichiers.
 ls -R "$documents"

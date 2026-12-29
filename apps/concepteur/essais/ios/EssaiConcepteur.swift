@@ -13,15 +13,16 @@ final class EssaiConcepteur: XCTestCase {
 
     /// Seule la première erreur compte : décrire une application arrêtée en provoque une autre.
     var echec = false
+    var partie: String { name.filter { $0.isLetter || $0.isNumber } }
 
     override func record(_ issue: XCTIssue) {
         if !echec {
             echec = true
-            capture("echec")
+            capture("echec-\(partie)")
             let etat = app.state
             let ecran = etat == .runningForeground ? app.debugDescription : "application arrêtée"
             try? "\(issue.compactDescription)\nétat \(etat.rawValue)\n\(ecran)"
-                .write(to: captures.appendingPathComponent("echec.txt"), atomically: true, encoding: .utf8)
+                .write(to: captures.appendingPathComponent("echec-\(partie).txt"), atomically: true, encoding: .utf8)
         }
         super.record(issue)
     }
@@ -100,7 +101,9 @@ final class EssaiConcepteur: XCTestCase {
         }
         champ.typeText(texte)
         if champ.elementType != .secureTextField {
-            XCTAssertEqual(champ.value as? String ?? "", texte, "le champ ne contient pas le texte saisi")
+            // Les dernières lettres s'affichent parfois avec du retard.
+            let ecrit = expectation(for: NSPredicate(format: "value == %@", texte), evaluatedWith: champ)
+            wait(for: [ecrit], timeout: 30)
         }
         fermerClavier()
     }
@@ -157,7 +160,9 @@ final class EssaiConcepteur: XCTestCase {
         XCTAssert(partage.waitForNonExistence(timeout: 10), "la feuille de partage doit se fermer")
     }
 
-    func testConcepteur() {
+    /// Les parties se suivent sur les mêmes bases, dans l'ordre de leur nom ; l'échec de l'une
+    /// n'empêche pas d'essayer les suivantes.
+    func test1Questions() {
         // 1. Premier lancement, présentation « petit écran » choisie d'office.
         app.launch()
         trouver("Toutes les questions", delai: 60)
@@ -199,9 +204,17 @@ final class EssaiConcepteur: XCTestCase {
         app.terminate()
         app.launch()
         trouver("Quel appareil relie plusieurs réseaux", delai: 60)
+    }
 
+    func ouvrirSection(_ nom: String) {
+        app.launch()
+        trouver("Toutes les questions", delai: 60)
+        toucher(nom)
+    }
+
+    func test2SujetPdf() {
         // 5. Sujet PDF et partage.
-        toucher("PDF")
+        ouvrirSection("PDF")
         saisir(deHautEnBas(app.textFields, auMoins: 3).last!, "3")
         toucher("Tirer les questions")
         toucher("Créer le sujet et le corrigé")
@@ -211,18 +224,22 @@ final class EssaiConcepteur: XCTestCase {
         capture("06-sujet")
         toucher("Envoyer le sujet")
         fermerPartage("07-partage")
+    }
 
+    func test3Paquet() {
         // 6. Paquet pour le Candidat.
-        toucher("Paquet")
+        ouvrirSection("Paquet")
         saisir(deHautEnBas(app.secureTextFields, auMoins: 2)[0], motDePasse)
         saisir(deHautEnBas(app.secureTextFields, auMoins: 2)[1], motDePasse)
         toucher("Exporter le paquet n° 1")
         accepterNom("Enregistrer le paquet")
         trouver("Paquet n° 1 enregistré", delai: 60)
         capture("08-paquet")
+    }
 
+    func test4Affichage() {
         // 7. Réglage de l'affichage.
-        toucher("Réglages")
+        ouvrirSection("Réglages")
         trouver("Affichage")
         capture("09-reglages")
         choisir("Grand écran")
