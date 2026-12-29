@@ -67,6 +67,11 @@ def trouver(texte, delai=20, exact=False):
             relance = True
             print("(description de l'écran relue)", flush=True)
             d.reset_uiautomator()
+            if d.app_current()["package"] == APPLI:
+                d.press("home")
+                time.sleep(1)
+                d.app_start(APPLI)
+                time.sleep(2)
             debut = time.time() - delai / 2
     raise AssertionError(f"« {texte} » n'est pas à l'écran")
 
@@ -353,6 +358,12 @@ except BaseException:
     ecran = d.dump_hierarchy()
     (CAPTURES / "echec.xml").write_text(ecran)
     print("À l'écran :", *re.findall(r'(?:text|content-desc)="([^"]+)"', ecran), sep="\n  ")
+    # L'image et la description diffèrent parfois : de quoi savoir laquelle est en retard.
+    print("WebView :", *re.findall(r"Current WebView.*", adb("shell", "dumpsys", "webviewupdate")))
+    d.stop_uiautomator()
+    adb("shell", "uiautomator", "dump", "/sdcard/ecran.xml", verifier=False)
+    print("Relevé par Android :", *re.findall(r'(?:text|content-desc)="([^"]+)"',
+          adb("shell", "cat", "/sdcard/ecran.xml", verifier=False)), sep=" | ")
     (CAPTURES / "echec.log").write_text(adb("logcat", "-d"))
     raise
 print("Essai Android réussi")
