@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { getVersion } from "@tauri-apps/api/app";
   import { marked } from "marked";
+  import { horsPage } from "./horsPage";
 
   let { titre, texte, onFermer }: { titre: string; texte: string; onFermer: () => void } = $props();
 
@@ -23,8 +24,8 @@
 
 <svelte:window onkeydown={touche} />
 
-<div class="voile" role="presentation" onclick={(e) => e.target === e.currentTarget && onFermer()}>
-  <div class="fenetre carte" role="dialog" aria-modal="true" aria-labelledby="titre-aide">
+<div class="voile" role="presentation" {@attach horsPage} onclick={(e) => e.target === e.currentTarget && onFermer()}>
+  <div class="fenetre carte" role="dialog" aria-modal="true" aria-labelledby="titre-aide" tabindex="-1">
     <header>
       <div>
         <h2 id="titre-aide">{titre}</h2>
@@ -54,6 +55,7 @@
     display: flex;
     flex-direction: column;
     padding: 0;
+    outline: none;
   }
   header {
     display: flex;

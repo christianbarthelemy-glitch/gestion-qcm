@@ -2,6 +2,7 @@
   // Téléphone et tablette : liste des bases de l'appareil, et nom d'un fichier à créer.
   import { untrack } from "svelte";
   import Confirmation from "@qcm/commun/Confirmation.svelte";
+  import { horsPage } from "@qcm/commun/horsPage";
   import { surRetour } from "./appareil.svelte";
   import { enErreur } from "./api";
   import { choisirFichiers, demande, mobile, sansExtension, type BaseAppareil } from "./fichiers.svelte";
@@ -71,15 +72,12 @@
     d.repondre(true);
   });
 
-  /** Sans cela, les lecteurs d'écran restent sur la page dessous. */
-  const prendreFocus = (fenetre: HTMLElement) => fenetre.focus();
-
   surRetour(() => d !== null, annuler);
   surRetour(() => aEffacer !== null, () => (aEffacer = null));
 </script>
 
 {#if d}
-  <div class="voile">
+  <div class="voile" {@attach horsPage}>
     {#if d.type === "nom"}
       <div class="carte fenetre" role="dialog" aria-modal="true" aria-labelledby="fichiers-titre">
       <form onsubmit={(e) => { e.preventDefault(); valider(); }}>
@@ -94,7 +92,7 @@
       </form>
       </div>
     {:else}
-      <div class="carte fenetre" role="dialog" aria-modal="true" aria-labelledby="fichiers-titre" tabindex="-1" {@attach prendreFocus}>
+      <div class="carte fenetre" role="dialog" aria-modal="true" aria-labelledby="fichiers-titre" tabindex="-1">
         <h2 id="fichiers-titre">{d.titre}</h2>
         {#if liste && proposees.length}
           <ul>

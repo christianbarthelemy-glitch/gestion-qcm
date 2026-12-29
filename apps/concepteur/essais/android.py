@@ -170,6 +170,7 @@ def champ_apres(libelle, exact=False):
 def nommer(nom, bouton="Enregistrer"):
     """Fenêtre qui demande le nom d'un fichier : son champ est le dernier de la page."""
     trouver("Nom", exact=True)
+    time.sleep(2)  # le clavier s'ouvre et déplace la fenêtre
     champs = d(className="android.widget.EditText")
     saisir(champs[champs.count - 1], nom)
     toucher(bouton, exact=True)

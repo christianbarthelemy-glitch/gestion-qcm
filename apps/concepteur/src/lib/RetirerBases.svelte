@@ -1,5 +1,6 @@
 <script lang="ts">
   // Choix des bases à retirer de la liste. Les fichiers ne sont ni modifiés ni supprimés.
+  import { horsPage } from "@qcm/commun/horsPage";
   import type { InfoBase } from "./api";
 
   let {
@@ -14,15 +15,12 @@
 
   let choix = $state<number[]>([]);
   const toutes = $derived(choix.length === bases.length);
-  /** Sans cela, les lecteurs d'écran restent sur la page dessous. */
-  const prendreFocus = (fenetre: HTMLElement) => fenetre.focus();
 </script>
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && onAnnuler()} />
 
-<div class="voile" role="presentation" onclick={onAnnuler}>
+<div class="voile" role="presentation" {@attach horsPage} onclick={onAnnuler}>
   <div class="carte fenetre" role="dialog" aria-modal="true" aria-labelledby="retrait-titre" tabindex="-1"
-    {@attach prendreFocus}
     onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
     <h3 id="retrait-titre">Retirer des bases de la liste</h3>
     <p class="discret">Cochez les bases à retirer. Leurs fichiers restent sur l'appareil : «&nbsp;Ouvrir…&nbsp;» les remet dans la liste.</p>

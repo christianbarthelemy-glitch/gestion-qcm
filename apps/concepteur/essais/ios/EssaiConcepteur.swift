@@ -117,11 +117,10 @@ final class EssaiConcepteur: XCTestCase {
         toucher("Importer un fichier")
         let base = element("essai-import", .cell)
         // Sur iPhone, le sélecteur s'ouvre sur « Récents » ; l'iPad montre déjà les emplacements.
-        let explorer = app.buttons["Explorer"]
-        if !base.waitForExistence(timeout: 4) && explorer.exists { explorer.tap() }
-        for etape in ["Sur mon i", "QCM Concepteur"] where !base.waitForExistence(timeout: 4) {
-            let e = element(etape, .cell)
-            if e.waitForExistence(timeout: 4) { e.tap() }
+        // Il met parfois plusieurs secondes à apparaître : on avance d'une étape à chaque tour.
+        let etapes = [element("QCM Concepteur", .cell), element("Sur mon i", .cell), app.buttons["Explorer"]]
+        for _ in 0..<12 where !base.waitForExistence(timeout: 4) {
+            if let e = etapes.first(where: { $0.exists && $0.isHittable && !$0.isSelected }) { e.tap() }
         }
         XCTAssert(base.waitForExistence(timeout: 10), "la base n'est pas dans le sélecteur")
         capture("02-selecteur")

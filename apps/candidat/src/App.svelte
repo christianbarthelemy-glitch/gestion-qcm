@@ -6,6 +6,7 @@
   import Aide from "@qcm/commun/Aide.svelte";
   import BoutonAide from "@qcm/commun/BoutonAide.svelte";
   import Confirmation from "@qcm/commun/Confirmation.svelte";
+  import { horsPage } from "@qcm/commun/horsPage";
   import Resultat from "@qcm/commun/Resultat.svelte";
   import texteAide from "./aide.md?raw";
   import SerieEnCours from "@qcm/commun/Serie.svelte";
@@ -194,7 +195,7 @@
 {/if}
 
 {#if installation}
-  <div class="voile">
+  <div class="voile" {@attach horsPage}>
     <form class="carte dialogue" onsubmit={installer}>
       <h2>Installer le paquet</h2>
       <p class="chemin">{nomFichier(installation.chemin)}</p>
