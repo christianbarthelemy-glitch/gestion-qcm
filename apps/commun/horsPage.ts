@@ -11,5 +11,9 @@ export function horsPage(voile: HTMLElement) {
   if (actif instanceof HTMLElement && voile.contains(actif)) actif.focus();
   else (voile.querySelector<HTMLElement>("[autofocus]") ?? voile.querySelector<HTMLElement>("[aria-modal]"))?.focus();
   // Svelte ne retire que ce qui est resté à sa place.
-  return () => voile.remove();
+  return () => {
+    voile.remove();
+    // Retour au bouton qui a ouvert la fenêtre ; un champ rouvrirait le clavier du téléphone.
+    if (actif instanceof HTMLButtonElement && actif.isConnected) actif.focus();
+  };
 }

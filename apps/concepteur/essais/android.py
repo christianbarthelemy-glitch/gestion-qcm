@@ -85,6 +85,7 @@ def zone():
 def amener(texte, exact=False, sens="up"):
     """Fait défiler la page jusqu'à ce que l'élément soit bien visible."""
     haut, bas = zone()
+    precedent = None
     for _ in range(25):
         element = chercher(texte, exact)
         if element:
@@ -95,6 +96,10 @@ def amener(texte, exact=False, sens="up"):
             milieu = (b["top"] + b["bottom"]) / 2
             if b["bottom"] - b["top"] > 20 and haut < milieu < bas:
                 return element
+            # En bout de page, l'élément ne bouge plus : il suffit qu'il soit au-dessus du bord.
+            if milieu == precedent and haut / 2 < milieu < d.window_size()[1] * 0.94:
+                return element
+            precedent = milieu
             if b["bottom"] - b["top"] > 20:
                 sens = "up" if milieu >= bas else "down"
         d.swipe_ext(sens, scale=0.4)
@@ -157,10 +162,14 @@ def saisir(champ, texte):
 
 
 def champ_apres(libelle, exact=False):
-    """Position du premier champ de saisie à côté ou en dessous de ce libellé."""
-    haut = amener(libelle, exact).info["bounds"]["top"]
+    """Position du champ de saisie à droite de ce libellé, sinon du premier en dessous."""
+    b = amener(libelle, exact).info["bounds"]
+    haut = b["top"]
     champs = d(className="android.widget.EditText")
     positions = [centre(champs[i]) for i in range(champs.count)]
+    a_droite = [(x, y) for x, y in positions if haut <= y <= b["bottom"] and x > b["right"]]
+    if a_droite:
+        return min(a_droite)
     apres = [(y, x) for x, y in positions if y > haut]
     assert apres, f"aucun champ après « {libelle} »"
     y, x = min(apres)

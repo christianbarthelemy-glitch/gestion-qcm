@@ -143,7 +143,7 @@
   {#if aide}<Aide titre="Aide du QCM Candidat" texte={texteAide} onFermer={() => (aide = false)} />{/if}
 
   {#if erreur && !installation}<p class="erreur bandeau">{erreur}</p>{/if}
-  {#if message}<p class="succes bandeau">{message}</p>{/if}
+  {#if message}<p class="succes bandeau" role="status">{message}</p>{/if}
 
   <main>
     {#if info === null}
