@@ -149,7 +149,10 @@ def saisir(champ, texte):
             fermer_clavier()
             return
         ecarter_alerte_systeme()
-        d.click(x, y)
+        # Le clavier a pu faire défiler la page : on ne touche de nouveau qu'une fois rangé.
+        if not actif.exists:
+            fermer_clavier()
+            d.click(x, y)
     raise AssertionError(f"« {texte} » n'a pas pu être saisi ; le champ contient « {ecrit} »")
 
 
