@@ -63,6 +63,11 @@ jobs:
     uses: ./.github/workflows/android.yml
     secrets: inherit
 
+  # Une seule fois par commit : les Mac de GitHub se font parfois attendre.
+  ipad:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ipad.yml
+
   # Ubuntu 22.04 : les paquets fonctionnent aussi sur les distributions plus récentes.
   installeurs-linux:
     runs-on: ubuntu-22.04
@@ -100,8 +105,8 @@ jobs:
   # Brouillon de release (jamais publié automatiquement) : les installeurs en
   # téléchargement direct. La publication se fait à la main sur GitHub.
   brouillon-release:
-    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'claude/project-thread-azyz0o')
-    needs: [tests, installeurs-windows, installeurs-linux, android]
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'claude/project-thread-9hjpj2')
+    needs: [tests, installeurs-windows, installeurs-linux, android, ipad]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -117,7 +122,7 @@ jobs:
         run: |
           # Un APK « non-signe » (clé absente des secrets) est à signer avant de publier la release.
           # Les artefacts Linux gardent leurs sous-dossiers (deb, rpm, appimage).
-          mapfile -t fichiers < <(find installeurs -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.apk' \) | sort)
+          mapfile -t fichiers < <(find installeurs -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.apk' -o -name '*.ipa' \) | sort)
           printf '%s\n' "${fichiers[@]}"
           version="v$(node -p "require('./apps/candidat/src-tauri/tauri.conf.json').version")"
           etat=$(gh release view "$version" --json isDraft --jq .isDraft 2>/dev/null || echo absente)

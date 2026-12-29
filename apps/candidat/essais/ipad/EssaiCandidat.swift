@@ -1,0 +1,135 @@
+import XCTest
+
+/// Essai de bout en bout du Candidat sur iPad, comme un candidat : installation d'un paquet,
+/// entraînement, examen, partage de la copie. Lancé par essai.sh ; l'iPad est en français.
+final class EssaiCandidat: XCTestCase {
+    let app = XCUIApplication(bundleIdentifier: "fr.qcm.candidat")
+    let captures = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CAPTURES"]!)
+    let motDePasse = "essai-android"
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    override func record(_ issue: XCTIssue) {
+        capture("echec")
+        try? "\(issue.compactDescription)\n\(app.debugDescription)"
+            .write(to: captures.appendingPathComponent("echec.txt"), atomically: true, encoding: .utf8)
+        super.record(issue)
+    }
+
+    func capture(_ nom: String) {
+        Thread.sleep(forTimeInterval: 1)
+        let image = XCUIScreen.main.screenshot().pngRepresentation
+        try? image.write(to: captures.appendingPathComponent("\(nom).png"))
+    }
+
+    /// Premier élément dont le libellé contient ce texte.
+    func element(_ texte: String, _ type: XCUIElement.ElementType = .any) -> XCUIElement {
+        app.descendants(matching: type)
+            .matching(NSPredicate(format: "label CONTAINS %@", texte)).firstMatch
+    }
+
+    func trouver(_ texte: String, delai: TimeInterval = 20) {
+        XCTAssert(element(texte).waitForExistence(timeout: delai), "« \(texte) » n'est pas à l'écran")
+    }
+
+    func toucher(_ texte: String, _ type: XCUIElement.ElementType = .button) {
+        let e = element(texte, type)
+        XCTAssert(e.waitForExistence(timeout: 20), "« \(texte) » n'est pas à l'écran")
+        e.tap()
+    }
+
+    func valider(_ motDePasse: String) {
+        let champ = app.secureTextFields.firstMatch
+        XCTAssert(champ.waitForExistence(timeout: 20), "le mot de passe n'est pas demandé")
+        champ.tap()
+        champ.typeText(motDePasse)
+        app.buttons["Installer"].tap()
+    }
+
+    /// Le paquet est dans le dossier de l'application : Sur mon iPad › QCM Candidat.
+    func choisir(_ fichier: String, bouton: String) {
+        toucher(bouton)
+        let paquet = element(fichier, .cell)
+        for etape in ["Sur mon iPad", "QCM Candidat"] where !paquet.waitForExistence(timeout: 4) {
+            let e = element(etape, .cell)
+            if e.waitForExistence(timeout: 4) { e.tap() }
+        }
+        XCTAssert(paquet.waitForExistence(timeout: 10), "\(fichier) n'est pas dans le sélecteur")
+        capture("selecteur-\(fichier)")
+        paquet.tap()
+        if !app.secureTextFields.firstMatch.waitForExistence(timeout: 5) {
+            let ouvrir = app.buttons["Ouvrir"]
+            if ouvrir.exists { ouvrir.tap() }
+        }
+    }
+
+    /// Répond juste aux deux questions, tirées dans un ordre quelconque.
+    func repondre() {
+        var questions = [["Un routeur"], ["Il affiche trois lignes", "Il commence à zéro"]]
+        while !questions.isEmpty {
+            let i = questions.firstIndex { element($0[0]).waitForExistence(timeout: 5) }
+            XCTAssertNotNil(i, "aucune question à l'écran")
+            for bonne in questions.remove(at: i!) { toucher(bonne, .staticText) }
+            if !questions.isEmpty { toucher("Suivante") }
+        }
+    }
+
+    func testCandidat() {
+        // 1. Accueil, mauvais puis bon mot de passe.
+        app.launch()
+        trouver("Aucun paquet de questions installé", delai: 60)
+        capture("01-accueil")
+        choisir("entrainement", bouton: "Installer un paquet")
+        valider("mauvais-mot-de-passe")
+        trouver("ot de passe incorrect", delai: 30)
+        capture("02-mauvais-mot-de-passe")
+        valider(motDePasse)
+        trouver("Paquet n° 1 installé", delai: 30)
+        capture("03-paquet-installe")
+
+        // 2. Le paquet se rouvre tout seul ; entraînement complet.
+        app.terminate()
+        app.launch()
+        toucher("Commencer")
+        trouver("Question 1 sur 2")
+        capture("04-question")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        capture("05-question-paysage")
+        repondre()
+        toucher("Remettre la série")
+        trouver("2 / 2")
+        capture("06-resultat")
+        XCUIDevice.shared.orientation = .portrait
+
+        // 3. Examen : identité, copie enregistrée et partagée.
+        choisir("examen", bouton: "Installer un autre paquet")
+        valider(motDePasse)
+        trouver("Paquet n° 1 installé", delai: 30)
+        let nom = app.textFields.element(boundBy: 0)
+        nom.tap()
+        nom.typeText("Dupont")
+        let prenom = app.textFields.element(boundBy: 1)
+        prenom.tap()
+        prenom.typeText("Léa")
+        capture("07-examen")
+        toucher("Commencer")
+        trouver("Question 1 sur 2")
+        repondre()
+        toucher("Remettre la série")
+        trouver("Copie enregistrée")
+        trouver("Sur mon iPad")
+        capture("08-copie-enregistree")
+        toucher("Envoyer la copie")
+        let partage = app.otherElements["ActivityListView"]
+        XCTAssert(partage.waitForExistence(timeout: 20), "la feuille de partage doit s'ouvrir")
+        capture("09-partage")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.95)).tap()
+        XCTAssert(partage.waitForNonExistence(timeout: 10), "la feuille de partage doit se fermer")
+        toucher("Terminé")
+        toucher("Mes résultats")
+        trouver("copie remise")
+        capture("10-historique")
+    }
+}

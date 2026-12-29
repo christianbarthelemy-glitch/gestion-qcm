@@ -3,7 +3,7 @@
 Logiciel de gestion de QCM en deux parties :
 
 - **Concepteur** (Windows, Linux) : crée, modifie et supprime les questions, génère les PDF remplissables et exporte un paquet chiffré pour les candidats.
-- **Candidat** (Windows 10 et 11, Linux, Android 10 et plus, hors ligne) : propose des séries de questions à partir du paquet chiffré, sans pouvoir le déchiffrer ni l'exporter.
+- **Candidat** (Windows 10 et 11, Linux, Android 10 et plus, iPadOS 16.4 et plus, hors ligne) : propose des séries de questions à partir du paquet chiffré, sans pouvoir le déchiffrer ni l'exporter.
 
 Technologies : Tauri 2, Rust, SQLite, Svelte. Tout est open source.
 

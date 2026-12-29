@@ -16,6 +16,13 @@ Le paquet se rouvre ensuite tout seul à chaque démarrage. Sous Windows, il est
 - Pendant une série, le bouton « Retour » de l'appareil demande confirmation avant d'abandonner.
 - Pendant un examen, ne fermez pas l'application : une série interrompue n'est pas enregistrée.
 
+## iPad
+
+- Copiez d'abord le fichier `.qcmp` sur l'iPad (AirDrop, Mail, clé USB ou câble) dans l'application Fichiers, puis touchez « Installer un paquet… ». Le paquet est propre à cet iPad.
+- La copie d'examen se trouve dans Fichiers, sous `Sur mon iPad › QCM Candidat › Copies QCM`. Le bouton « Envoyer la copie… » l'envoie au formateur par AirDrop, Mail ou une autre application ; on peut aussi la récupérer par câble.
+- Pendant un examen, ne fermez pas l'application : une série interrompue n'est pas enregistrée.
+- Supprimer l'application efface aussi le paquet, l'historique et les copies restées sur l'iPad.
+
 ## Passer une série
 
 Choisissez un domaine, une tranche de niveaux, le type de questions (toutes, réponse unique seulement ou réponses multiples seulement, sauf si le formateur l'a imposé) et le nombre de questions. Le reste est fixé par le paquet.

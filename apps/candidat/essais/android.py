@@ -85,8 +85,11 @@ def saisir(champ, texte):
         time.sleep(1)
         d.send_keys(texte, clear=True)
         time.sleep(1)
-        if champ.get_text():
-            break
+        try:
+            if champ.get_text():
+                break
+        except u2.exceptions.UiObjectNotFoundError:
+            pass  # caché par une alerte du système, écartée au tour suivant
 
 
 def valider_mot_de_passe(mot_de_passe):
@@ -229,6 +232,9 @@ adb("shell", "rm -rf '/sdcard/Documents/Copies QCM'")
 for paquet in ("entrainement", "examen"):
     adb("push", f"/tmp/essai/{paquet}.qcmp", "/sdcard/Download/")
 adb("shell", "svc wifi disable; svc data disable")
+# Pas d'alerte « … isn't responding » par-dessus l'application : le réglage n'est relu qu'à un
+# changement de configuration, d'où l'aller-retour par le thème sombre.
+adb("shell", "settings put global hide_error_dialogs 1; cmd uimode night yes; cmd uimode night no")
 adb("logcat", "-c")
 d = u2.connect()
 d.settings["wait_timeout"] = 20

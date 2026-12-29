@@ -1,6 +1,6 @@
 [package]
 name = "qcm-candidat"
-version = "0.5.0"
+version = "0.6.0"
 description = "Logiciel Candidat : séries de QCM à partir d'un paquet chiffré"
 edition.workspace = true
 license.workspace = true
@@ -25,8 +25,17 @@ rand = "0.9"
 zeroize = { version = "1", features = ["serde"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
-# Android : lecture des fichiers choisis (adresses content://) et base64 pour passer la copie
-# au code Kotlin.
-[target.'cfg(target_os = "android")'.dependencies]
+# Android et iPad : lecture des fichiers choisis (adresses content:// et file://).
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-fs = "2"
+
+# Android : base64 pour passer la copie au code Kotlin.
+[target.'cfg(target_os = "android")'.dependencies]
 base64 = "0.22"
+
+# iPad : feuille de partage et exclusion des sauvegardes.
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = "0.6"
+objc2-core-foundation = "0.3"
+objc2-foundation = "0.3"
+objc2-ui-kit = "0.3"
