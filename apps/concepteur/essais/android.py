@@ -44,8 +44,9 @@ def chercher(texte, exact=False):
     """Dernier élément à l'écran qui porte ce texte : une fenêtre passe avant la page dessous.
 
     Un bouton passe avant un texte qui le cite (« Bases et domaines », « Envoyer une copie… »).
+    « Liste » et « Bases et domaines » sont des boutons à deux états, d'où « ToggleButton ».
     """
-    for classe in ({"className": "android.widget.Button"}, {}):
+    for classe in ({"classNameMatches": r"android\.widget\.(Toggle)?Button"}, {}):
         for critere in ("text", "description") if exact else ("textContains", "descriptionContains"):
             elements = d(**{critere: texte}, **classe)
             if elements.count:

@@ -34,8 +34,12 @@ final class EssaiConcepteur: XCTestCase {
 
     /// Premier élément dont le libellé contient ce texte.
     func element(_ texte: String, _ type: XCUIElement.ElementType = .any) -> XCUIElement {
-        app.descendants(matching: type)
-            .matching(NSPredicate(format: "label CONTAINS %@", texte)).firstMatch
+        // Un bouton à deux états (« Liste », « Bases et domaines ») peut être un interrupteur.
+        let types: [XCUIElement.ElementType] = type == .button ? [.button, .toggle, .switch] : [type]
+        let filtre = type == .any
+            ? NSPredicate(format: "label CONTAINS %@", texte)
+            : NSPredicate(format: "label CONTAINS %@ AND elementType IN %@", texte, types.map { $0.rawValue })
+        return app.descendants(matching: .any).matching(filtre).firstMatch
     }
 
     func trouver(_ texte: String, delai: TimeInterval = 20) {
