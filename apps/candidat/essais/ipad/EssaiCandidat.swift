@@ -55,17 +55,26 @@ final class EssaiCandidat: XCTestCase {
         }
     }
 
+    func points(_ champ: XCUIElement, _ nombre: Int) -> Bool {
+        for _ in 0..<15 {
+            if (champ.value as? String ?? "").count == nombre { return true }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        return false
+    }
+
     func valider(_ motDePasse: String) {
         let champ = app.secureTextFields.firstMatch
         XCTAssert(champ.waitForExistence(timeout: 20), "le mot de passe n'est pas demandé")
         let installer = app.buttons["Installer"]
-        // Après un mauvais mot de passe, la frappe se perd parfois : le champ reste vide et le
-        // bouton grisé. On recommence alors, comme le ferait un formateur.
+        // Sur un Mac chargé, les lettres arrivent avec du retard ou se perdent : on attend autant de
+        // points que de lettres, et on recommence s'il en manque.
         for _ in 0..<4 {
             ouvrirClavier(champ)
             champ.typeText(motDePasse)
-            if installer.isEnabled { break }
-            Thread.sleep(forTimeInterval: 2)
+            if points(champ, motDePasse.count) { break }
+            let ecrits = (champ.value as? String ?? "").count
+            champ.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ecrits))
         }
         installer.tap()
     }

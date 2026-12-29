@@ -100,7 +100,12 @@ final class EssaiConcepteur: XCTestCase {
             champ.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ancien.count))
         }
         champ.typeText(texte)
-        if champ.elementType != .secureTextField {
+        if champ.elementType == .secureTextField {
+            // Un mot de passe se lit en points, un par lettre.
+            for _ in 0..<30 where (champ.value as? String ?? "").count != texte.count {
+                Thread.sleep(forTimeInterval: 1)
+            }
+        } else {
             // Les dernières lettres s'affichent parfois avec du retard.
             let ecrit = expectation(for: NSPredicate(format: "value == %@", texte), evaluatedWith: champ)
             wait(for: [ecrit], timeout: 30)
