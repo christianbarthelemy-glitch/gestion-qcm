@@ -25,6 +25,11 @@ mkdir -p "$documents"
 cp /tmp/essai/*.qcmp "$documents/"
 
 (cd "$ICI" && xcodegen -q)
+# Le tout premier lancement peut dépasser le délai de XCTest sur un appareil simulé froid.
+xcrun simctl launch "$ipad" fr.qcm.candidat
+sleep 15
+xcrun simctl terminate "$ipad" fr.qcm.candidat
+
 TEST_RUNNER_CAPTURES="$CAPTURES" xcodebuild test -quiet -project "$ICI/EssaiCandidat.xcodeproj" \
   -scheme EssaiCandidat -destination "id=$ipad" -derivedDataPath /tmp/essai-xcode \
   CODE_SIGNING_ALLOWED=NO || { cat "$CAPTURES/echec.txt"; exit 1; }

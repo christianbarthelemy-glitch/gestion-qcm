@@ -66,10 +66,18 @@ final class EssaiConcepteur: XCTestCase {
         }
     }
 
+    /// Touche le champ et attend le clavier, lent à venir sur un appareil simulé chargé.
+    func ouvrirClavier(_ champ: XCUIElement) {
+        for _ in 0..<4 {
+            champ.tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 5) { return }
+        }
+    }
+
     func saisir(_ champ: XCUIElement, _ texte: String) {
         XCTAssert(champ.waitForExistence(timeout: 20), "champ introuvable pour « \(texte) »")
         amener(champ)
-        champ.tap()
+        ouvrirClavier(champ)
         if let ancien = champ.value as? String, !ancien.isEmpty, ancien != champ.placeholderValue {
             champ.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ancien.count))
         }

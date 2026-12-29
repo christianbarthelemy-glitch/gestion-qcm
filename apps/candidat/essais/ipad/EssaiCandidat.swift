@@ -11,10 +11,17 @@ final class EssaiCandidat: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Seule la première erreur compte : décrire une application arrêtée en provoque une autre.
+    var echec = false
+
     override func record(_ issue: XCTIssue) {
-        capture("echec")
-        try? "\(issue.compactDescription)\n\(app.debugDescription)"
-            .write(to: captures.appendingPathComponent("echec.txt"), atomically: true, encoding: .utf8)
+        if !echec {
+            echec = true
+            capture("echec")
+            let ecran = app.state == .runningForeground ? app.debugDescription : "application arrêtée"
+            try? "\(issue.compactDescription)\n\(ecran)"
+                .write(to: captures.appendingPathComponent("echec.txt"), atomically: true, encoding: .utf8)
+        }
         super.record(issue)
     }
 
@@ -40,10 +47,18 @@ final class EssaiCandidat: XCTestCase {
         e.tap()
     }
 
+    /// Touche le champ et attend le clavier, lent à venir sur un appareil simulé chargé.
+    func ouvrirClavier(_ champ: XCUIElement) {
+        for _ in 0..<4 {
+            champ.tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 5) { return }
+        }
+    }
+
     func valider(_ motDePasse: String) {
         let champ = app.secureTextFields.firstMatch
         XCTAssert(champ.waitForExistence(timeout: 20), "le mot de passe n'est pas demandé")
-        champ.tap()
+        ouvrirClavier(champ)
         champ.typeText(motDePasse)
         app.buttons["Installer"].tap()
     }
@@ -108,7 +123,7 @@ final class EssaiCandidat: XCTestCase {
         valider(motDePasse)
         trouver("Paquet n° 1 installé", delai: 30)
         let nom = app.textFields.element(boundBy: 0)
-        nom.tap()
+        ouvrirClavier(nom)
         nom.typeText("Dupont")
         let prenom = app.textFields.element(boundBy: 1)
         prenom.tap()
