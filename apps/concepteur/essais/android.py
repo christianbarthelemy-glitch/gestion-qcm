@@ -67,6 +67,7 @@ def trouver(texte, delai=20, exact=False):
             relance = True
             print("(description de l'écran relue)", flush=True)
             d.reset_uiautomator()
+            debut = time.time() - delai / 2
     raise AssertionError(f"« {texte} » n'est pas à l'écran")
 
 

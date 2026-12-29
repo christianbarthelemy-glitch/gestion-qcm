@@ -42,14 +42,20 @@ def ecarter_alerte_systeme():
 
 def trouver(texte, delai=20):
     """Premier élément visible dont le texte ou la description contient `texte`."""
-    fin = time.time() + delai
-    while time.time() < fin:
+    debut, relance = time.time(), False
+    while time.time() < debut + delai or not relance:
         for critere in ("textContains", "descriptionContains"):
             element = d(**{critere: texte})
             if element.exists:
                 return element
         ecarter_alerte_systeme()
         time.sleep(0.5)
+        # Android garde parfois une ancienne description de la page web : l'outil la relit.
+        if not relance and time.time() > debut + delai / 2:
+            relance = True
+            print("(description de l'écran relue)", flush=True)
+            d.reset_uiautomator()
+            debut = time.time() - delai / 2
     raise AssertionError(f"« {texte} » n'est pas à l'écran")
 
 
