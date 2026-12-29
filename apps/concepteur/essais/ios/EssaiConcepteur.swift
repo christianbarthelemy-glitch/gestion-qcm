@@ -69,9 +69,17 @@ final class EssaiConcepteur: XCTestCase {
     /// Champs dans l'ordre de l'écran : XCTest les donne dans un ordre qui n'est pas celui de la page.
     func deHautEnBas(_ champs: XCUIElementQuery, auMoins nombre: Int) -> [XCUIElement] {
         XCTAssert(champs.element(boundBy: nombre - 1).waitForExistence(timeout: 20), "moins de \(nombre) champs à l'écran")
-        return champs.allElementsBoundByIndex.map { ($0, $0.frame) }.sorted {
-            abs($0.1.midY - $1.1.midY) > 8 ? $0.1.midY < $1.1.midY : $0.1.minX < $1.1.minX
-        }.map { $0.0 }
+        var places: [(champ: XCUIElement, x: CGFloat, y: CGFloat)] = []
+        for champ in champs.allElementsBoundByIndex {
+            let cadre: CGRect = champ.frame
+            places.append((champ: champ, x: cadre.minX, y: cadre.midY))
+        }
+        places.sort { (a, b) -> Bool in
+            let ecart: CGFloat = a.y - b.y
+            if abs(ecart) > 8 { return ecart < 0 }
+            return a.x < b.x
+        }
+        return places.map { (place) -> XCUIElement in place.champ }
     }
 
     /// Touche le champ et attend le clavier, lent à venir sur un appareil simulé chargé.
