@@ -115,10 +115,16 @@ def fermer_clavier():
         time.sleep(1)
 
 
+def centre(element):
+    b = element.info["bounds"]
+    return (b["left"] + b["right"]) // 2, (b["top"] + b["bottom"]) // 2
+
+
 def saisir(champ, texte):
+    """Remplit un champ, donné par son élément ou par sa position."""
     # Le texte passe par le presse-papiers et peut se perdre si le clavier n'est pas encore prêt.
     # Le champ n'est cherché qu'une fois : rempli, il ne porte plus le texte qui l'a fait trouver.
-    x, y = champ.center()
+    x, y = champ if isinstance(champ, tuple) else centre(champ)
     d.click(x, y)
     for _ in range(4):
         time.sleep(1)
@@ -133,12 +139,14 @@ def saisir(champ, texte):
 
 
 def champ_apres(libelle):
-    """Le champ de saisie qui suit ce libellé dans la page."""
-    amener(libelle)
-    haut = chercher(libelle).info["bounds"]
-    apres = [c for c in d(className="android.widget.EditText") if c.info["bounds"]["bottom"] > haut["top"]]
+    """Position du premier champ de saisie à côté ou en dessous de ce libellé."""
+    haut = amener(libelle).info["bounds"]["top"]
+    champs = d(className="android.widget.EditText")
+    positions = [centre(champs[i]) for i in range(champs.count)]
+    apres = [(y, x) for x, y in positions if y > haut]
     assert apres, f"aucun champ après « {libelle} »"
-    return min(apres, key=lambda c: (c.info["bounds"]["top"], c.info["bounds"]["left"]))
+    y, x = min(apres)
+    return x, y
 
 
 def nommer(nom, bouton="Enregistrer"):
@@ -222,10 +230,10 @@ def essai():
 
     # 4. Nouvelle question.
     toucher("Nouvelle question")
-    champ = amener("Texte de la question") if chercher("Texte de la question") else champ_apres("Énoncé")
-    saisir(champ, "Question du telephone")
+    saisir(champ_apres("Énoncé"), "Question du telephone")
     for lettre, texte in (("A", "Oui"), ("B", "Non")):
-        saisir(amener(f"Texte de la proposition {lettre}"), texte)
+        # L'étiquette du champ n'est pas lue par toutes les versions : il suit le bouton « Retirer ».
+        saisir(champ_apres(f"Retirer la proposition {lettre}"), texte)
     capture("06-nouvelle-question")
     toucher("Enregistrer", exact=True)
     amener("Question du telephone")
