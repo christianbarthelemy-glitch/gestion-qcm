@@ -74,6 +74,11 @@ jobs:
       - name: Application pour le simulateur
         working-directory: apps/${{ inputs.appli }}
         run: |
+          # Sur Mac Intel, Xcode prend parfois l'iPhone réel pour cible : le projet, qui ne sert plus
+          # au .ipa, est réservé au simulateur.
+          sed -i '' 's/SDKROOT = iphoneos;/SDKROOT = iphonesimulator; SUPPORTED_PLATFORMS = iphonesimulator;/' \
+            src-tauri/gen/apple/*.xcodeproj/project.pbxproj
+          grep -q 'SUPPORTED_PLATFORMS = iphonesimulator;' src-tauri/gen/apple/*.xcodeproj/project.pbxproj
           npm run tauri ios build -- --ci --no-sign --target "$([ "$(uname -m)" = arm64 ] && echo aarch64-sim || echo x86_64)"
       - uses: actions/upload-artifact@v4
         with:
