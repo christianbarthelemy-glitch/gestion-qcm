@@ -91,7 +91,7 @@ jobs:
           if-no-files-found: error
       # Dans le même travail que la fabrication : les Mac de GitHub se font parfois attendre.
       - name: Essai sur appareils simulés
-        timeout-minutes: 75
+        timeout-minutes: 100
         run: |
           IFS=, read -ra modeles <<< "${{ inputs.appareils }}"
           appli=$(find apps/${{ inputs.appli }}/src-tauri/gen/apple/build/{arm64-sim,x86_64} -maxdepth 1 -name '*.app' 2>/dev/null | head -1)

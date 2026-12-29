@@ -85,7 +85,8 @@ final class EssaiConcepteur: XCTestCase {
     /// Touche le champ et attend le clavier, lent à venir sur un appareil simulé chargé.
     func ouvrirClavier(_ champ: XCUIElement) {
         for _ in 0..<4 {
-            champ.tap()
+            // Au bout du champ : le curseur se place ainsi après le texte déjà écrit.
+            champ.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
             if app.keyboards.firstMatch.waitForExistence(timeout: 5) { return }
         }
     }
@@ -98,6 +99,9 @@ final class EssaiConcepteur: XCTestCase {
             champ.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ancien.count))
         }
         champ.typeText(texte)
+        if champ.elementType != .secureTextField {
+            XCTAssertEqual(champ.value as? String ?? "", texte, "le champ ne contient pas le texte saisi")
+        }
         fermerClavier()
     }
 
