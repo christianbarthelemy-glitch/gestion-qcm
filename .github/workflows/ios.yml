@@ -72,10 +72,12 @@ jobs:
         timeout-minutes: 45
         run: |
           IFS=, read -ra modeles <<< "${{ inputs.appareils }}"
+          echecs=0
           for modele in "${modeles[@]}"; do
             "apps/${{ inputs.appli }}/essais/${{ inputs.essai }}" \
-              "$(ls -d apps/${{ inputs.appli }}/src-tauri/gen/apple/build/arm64-sim/*.app)" "$modele" "captures/$modele"
+              "$(ls -d apps/${{ inputs.appli }}/src-tauri/gen/apple/build/arm64-sim/*.app)" "$modele" "captures/$modele" || echecs=$((echecs + 1))
           done
+          exit "$echecs"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

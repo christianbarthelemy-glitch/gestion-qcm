@@ -88,7 +88,12 @@ final class EssaiConcepteur: XCTestCase {
     func fermerClavier() {
         for nom in ["OK", "Terminé", "Done"] {
             let ok = app.toolbars.buttons[nom]
-            if ok.exists { ok.tap(); return }
+            if ok.exists { ok.tap(); break }
+        }
+        if !app.keyboards.firstMatch.waitForNonExistence(timeout: 3) {
+            // Toucher la marge de la page retire le clavier sans rien déclencher.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.3)).withOffset(CGVector(dx: 4, dy: 0)).tap()
+            _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
         }
     }
 
@@ -96,9 +101,22 @@ final class EssaiConcepteur: XCTestCase {
     func accepterNom(_ titre: String) {
         trouver(titre)
         capture("nom-\(titre)")
-        fermerClavier()
         let boutons = app.buttons.matching(NSPredicate(format: "label == 'Enregistrer'"))
         boutons.element(boundBy: boutons.count - 1).tap()
+    }
+
+    /// Touche le premier de ces éléments qui est à l'écran et pas déjà choisi. Tout se lit sur une
+    /// seule photo de l'écran : pendant une animation, l'élément peut disparaître d'un appel à l'autre.
+    func avancer(_ etapes: [XCUIElement]) {
+        let ecran = app.frame
+        for e in etapes {
+            guard e.exists, let photo = try? e.snapshot(), !photo.isSelected else { continue }
+            let milieu = CGPoint(x: photo.frame.midX, y: photo.frame.midY)
+            guard photo.frame.width > 1, ecran.contains(milieu) else { continue }
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: milieu.x - ecran.minX, dy: milieu.y - ecran.minY)).tap()
+            return
+        }
     }
 
     /// Coche un bouton radio, par lui-même ou par son texte.
@@ -134,7 +152,7 @@ final class EssaiConcepteur: XCTestCase {
         // Il met parfois plusieurs secondes à apparaître : on avance d'une étape à chaque tour.
         let etapes = [element("QCM Concepteur", .cell), element("Sur mon i", .cell), app.buttons["Explorer"]]
         for _ in 0..<12 where !base.waitForExistence(timeout: 4) {
-            if let e = etapes.first(where: { $0.exists && $0.isHittable && !$0.isSelected }) { e.tap() }
+            avancer(etapes)
         }
         XCTAssert(base.waitForExistence(timeout: 10), "la base n'est pas dans le sélecteur")
         capture("02-selecteur")
