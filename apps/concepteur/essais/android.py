@@ -167,7 +167,8 @@ def champ_apres(libelle, exact=False):
     haut = b["top"]
     champs = d(className="android.widget.EditText")
     positions = [centre(champs[i]) for i in range(champs.count)]
-    a_droite = [(x, y) for x, y in positions if haut <= y <= b["bottom"] and x > b["right"]]
+    # L'étiquette peut englober son champ, d'où la comparaison avec son bord gauche.
+    a_droite = [(x, y) for x, y in positions if haut <= y <= b["bottom"] and x > b["left"]]
     if a_droite:
         return min(a_droite)
     apres = [(y, x) for x, y in positions if y > haut]
@@ -228,7 +229,7 @@ def essai():
     # 1. Premier lancement : une base vide, prête à servir.
     d.app_start(APPLI)
     trouver("Toutes les questions", 60)
-    petit = d(text="Bases et domaines").exists
+    petit = bool(d(text="Bases et domaines").exists)  # sinon relu à chaque usage
     print("Présentation :", "petit écran" if petit else "grand écran")
     capture("01-accueil")
 

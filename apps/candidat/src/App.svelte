@@ -126,7 +126,8 @@
   });
 </script>
 
-<div class={["application", { ipad: info?.systeme === "ios" }]}>
+<!-- Le rôle compte : sans lui, les WebView d'Android oublient de décrire ce qui s'ajoute directement ici. -->
+<div class={["application", { ipad: info?.systeme === "ios" }]} role="group">
   <header class="barre">
     <h1>QCM Candidat</h1>
     {#if info?.paquet && !enSerie}

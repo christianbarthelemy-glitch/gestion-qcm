@@ -148,7 +148,8 @@
   });
 </script>
 
-<div class="application">
+<!-- Le rôle compte : sans lui, les WebView d'Android oublient de décrire ce qui s'ajoute directement ici. -->
+<div class="application" role="group">
   <header class="barre">
     <h1>{appareil.petit && base ? sansExtension(base.nom) : "QCM Concepteur"}</h1>
     <nav class="onglets" aria-label="Sections">

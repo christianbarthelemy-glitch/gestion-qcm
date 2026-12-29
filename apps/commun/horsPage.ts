@@ -1,8 +1,8 @@
 /**
  * Fenêtre par-dessus la page : `<div class="voile" {@attach horsPage}>`.
  *
- * Elle devient un enfant direct de <body>. Laissée dans la page, elle s'affiche mais les WebView
- * d'Android (constaté avec la 124) ne la décrivent pas aux lecteurs d'écran.
+ * Elle devient un enfant direct de <body>. Ajoutée ailleurs, les WebView d'Android (constaté avec la
+ * 124) peuvent l'afficher sans la décrire aux lecteurs d'écran.
  */
 export function horsPage(voile: HTMLElement) {
   const actif = document.activeElement;
