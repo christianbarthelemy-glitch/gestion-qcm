@@ -195,6 +195,14 @@ def nommer(nom, bouton="Enregistrer"):
     toucher(bouton, exact=True)
 
 
+def toucher_si_present(delai, **selecteur):
+    # Le volet du sélecteur glisse : l'élément trouvé peut disparaître avant d'être touché.
+    try:
+        d(**selecteur).click_exists(timeout=delai)
+    except (u2.exceptions.RPCError, u2.exceptions.UiObjectNotFoundError):
+        time.sleep(1)
+
+
 def choisir_dans_android(fichier):
     """Sélecteur de fichiers du système, ouvert sur les fichiers récents ou un dossier."""
     for _ in range(6):
@@ -202,15 +210,15 @@ def choisir_dans_android(fichier):
             break
         ecarter_alerte_systeme()
         if not d(text="Downloads").exists:
-            d(description="Show roots").click_exists(timeout=1)
-        d(text="Downloads").click_exists(timeout=3)
+            toucher_si_present(1, description="Show roots")
+        toucher_si_present(3, text="Downloads")
     toucher(fichier)
     for _ in range(4):
         if d.app_current()["package"] == APPLI:
             return
-        d(textMatches="(?i)open|select").click_exists(timeout=2)
+        toucher_si_present(2, textMatches="(?i)open|select")
         if d.app_current()["package"] != APPLI:
-            d(textContains=fichier).click_exists(timeout=2)
+            toucher_si_present(2, textContains=fichier)
         time.sleep(2)
     raise AssertionError("le sélecteur de fichiers est resté ouvert")
 
