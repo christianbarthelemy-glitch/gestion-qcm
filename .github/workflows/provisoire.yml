@@ -1,0 +1,82 @@
+# PROVISOIRE : comment présenter la feuille de partage sur iPhone avec iOS 26.
+name: provisoire
+on:
+  push:
+    paths: [.github/workflows/provisoire.yml]
+jobs:
+  partage:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - run: |
+          mkdir -p E.app
+          cat > e.swift <<'S'
+          import UIKit
+          import WebKit
+          @main class D: UIResponder, UIApplicationDelegate {
+            var window: UIWindow?
+            var autre: UIWindow?
+            func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+              let v = CommandLine.arguments.last!
+              let w = UIWindow(frame: UIScreen.main.bounds); window = w
+              let c = UIViewController(); w.rootViewController = c
+              let web = WKWebView(frame: w.bounds); web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+              c.view.addSubview(web); web.loadHTMLString("<h1>\(v)</h1>", baseURL: nil)
+              w.makeKeyAndVisible()
+              DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                let f = FileManager.default.temporaryDirectory.appendingPathComponent("sujet.pdf")
+                try? UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { $0.beginPage() }.write(to: f)
+                let s = UIActivityViewController(activityItems: [f], applicationActivities: nil)
+                var de = c
+                func ancre(_ r: CGRect) {
+                  s.popoverPresentationController?.sourceView = web
+                  s.popoverPresentationController?.sourceRect = r
+                }
+                switch v {
+                case "centre": ancre(CGRect(x: 201, y: 437, width: 1, height: 1)); s.popoverPresentationController?.permittedArrowDirections = []
+                case "bas": ancre(CGRect(x: 0, y: web.bounds.height - 1, width: web.bounds.width, height: 1))
+                case "page": s.modalPresentationStyle = .pageSheet
+                case "forme": s.modalPresentationStyle = .formSheet
+                case "bouton": ancre(CGRect(x: 20, y: 255, width: 169, height: 44))
+                case "plein": s.modalPresentationStyle = .overFullScreen
+                case "fenetre":
+                  let n = UIWindow(frame: UIScreen.main.bounds); self.autre = n
+                  de = UIViewController(); n.rootViewController = de; n.makeKeyAndVisible()
+                default: break
+                }
+                de.present(s, animated: true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+                  let p = s.presentationController
+                  let t = "MESURE \(v) style \(s.modalPresentationStyle.rawValue) \(p.map { String(describing: type(of: $0)) } ?? "-") vue \(s.view.convert(s.view.bounds, to: nil)) conteneur \(p?.containerView?.bounds ?? .zero)"
+                  try? t.write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("m.txt"), atomically: true, encoding: .utf8)
+                }
+              }
+              return true
+            }
+          }
+          S
+          cat > E.app/Info.plist <<'P'
+          <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>fr.essai.partage</string><key>CFBundleExecutable</key><string>E</string>
+          <key>CFBundleName</key><string>E</string><key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1</string>
+          <key>LSRequiresIPhoneOS</key><true/><key>MinimumOSVersion</key><string>16.4</string>
+          <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+          <key>UILaunchStoryboardName</key><string>x</string></dict></plist>
+          P
+          xcrun -sdk iphonesimulator swiftc -parse-as-library -target "$(uname -m)-apple-ios16.4-simulator" e.swift -o E.app/E
+          codesign -s - E.app
+          ID=$(xcrun simctl create essai "iPhone 17")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" E.app
+          for v in echauffement rien centre bas bouton page forme plein fenetre; do
+            xcrun simctl terminate "$ID" fr.essai.partage 2>/dev/null || true
+            rm -f "$(xcrun simctl get_app_container "$ID" fr.essai.partage data)/Documents/m.txt"
+            xcrun simctl launch "$ID" fr.essai.partage $v || true
+            M="$(xcrun simctl get_app_container "$ID" fr.essai.partage data)/Documents/m.txt"
+            for _ in $(seq 60); do [ -f "$M" ] && break; sleep 2; done
+            sleep 1; cat "$M" || echo "MESURE $v absente"; echo
+            xcrun simctl io "$ID" screenshot "$v.png"
+            sips -Z 900 -s format jpeg -s formatOptions 60 "$v.png" --out i.jpg >/dev/null
+            base64 -i i.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/IMG $v.png /"; echo
+          done
