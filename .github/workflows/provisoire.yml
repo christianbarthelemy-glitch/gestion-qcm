@@ -1,0 +1,27 @@
+name: Brouillon provisoire (APK)
+# PROVISOIRE : dépose les APK déjà essayés dans le brouillon v0.7.0, sans attendre l'essai iPhone.
+on:
+  push:
+    branches: [claude/project-thread-29khhs]
+    paths: [.github/workflows/provisoire.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52494350229
+          github-token: ${{ github.token }}
+          pattern: installeur-android-*
+          path: installeurs
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.7.0 >/dev/null 2>&1 && exit 1
+          gh release create v0.7.0 --draft --target "$GITHUB_SHA" --title "QCM v0.7.0 (Android, provisoire)" \
+            --notes "Fichiers Android en attendant l'essai iPhone et iPad." $(find installeurs -name '*.apk')
