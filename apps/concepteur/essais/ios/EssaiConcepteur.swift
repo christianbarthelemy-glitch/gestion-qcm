@@ -1,0 +1,173 @@
+import XCTest
+
+/// Essai de bout en bout du Concepteur, comme un formateur : import d'une base, question, sujet
+/// PDF, paquet, réglage de l'affichage. Lancé par essai.sh ; l'appareil est en français, debout.
+final class EssaiConcepteur: XCTestCase {
+    let app = XCUIApplication(bundleIdentifier: "fr.qcm.concepteur")
+    let captures = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CAPTURES"]!)
+    let motDePasse = "essai-android"
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    override func record(_ issue: XCTIssue) {
+        capture("echec")
+        try? "\(issue.compactDescription)\n\(app.debugDescription)"
+            .write(to: captures.appendingPathComponent("echec.txt"), atomically: true, encoding: .utf8)
+        super.record(issue)
+    }
+
+    func capture(_ nom: String) {
+        Thread.sleep(forTimeInterval: 1)
+        let image = XCUIScreen.main.screenshot().pngRepresentation
+        try? image.write(to: captures.appendingPathComponent("\(nom).png"))
+    }
+
+    /// Premier élément dont le libellé contient ce texte.
+    func element(_ texte: String, _ type: XCUIElement.ElementType = .any) -> XCUIElement {
+        app.descendants(matching: type)
+            .matching(NSPredicate(format: "label CONTAINS %@", texte)).firstMatch
+    }
+
+    func trouver(_ texte: String, delai: TimeInterval = 20) {
+        XCTAssert(element(texte).waitForExistence(timeout: delai), "« \(texte) » n'est pas à l'écran")
+    }
+
+    /// Fait défiler jusqu'à l'élément s'il est plus bas, puis le touche.
+    func toucher(_ texte: String, _ type: XCUIElement.ElementType = .button) {
+        let e = element(texte, type)
+        XCTAssert(e.waitForExistence(timeout: 20), "« \(texte) » n'est pas à l'écran")
+        amener(e)
+        e.tap()
+    }
+
+    func amener(_ e: XCUIElement) {
+        let ecran = app.frame
+        for _ in 0..<20 {
+            let y = e.frame.midY
+            if y > ecran.height * 0.12 && y < ecran.height * 0.93 && e.isHittable { return }
+            let haut = y < ecran.height * 0.5
+            let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: haut ? 0.45 : 0.7))
+            let vers = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: haut ? 0.7 : 0.45))
+            de.press(forDuration: 0.05, thenDragTo: vers)
+        }
+    }
+
+    func saisir(_ champ: XCUIElement, _ texte: String) {
+        XCTAssert(champ.waitForExistence(timeout: 20), "champ introuvable pour « \(texte) »")
+        amener(champ)
+        champ.tap()
+        if let ancien = champ.value as? String, !ancien.isEmpty, ancien != champ.placeholderValue {
+            champ.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ancien.count))
+        }
+        champ.typeText(texte)
+        fermerClavier()
+    }
+
+    func fermerClavier() {
+        for nom in ["OK", "Terminé", "Done"] {
+            let ok = app.toolbars.buttons[nom]
+            if ok.exists { ok.tap(); return }
+        }
+    }
+
+    /// Fenêtre qui demande le nom d'un fichier, déjà rempli : on garde le nom proposé.
+    func accepterNom(_ titre: String) {
+        trouver(titre)
+        fermerClavier()
+        let boutons = app.buttons.matching(NSPredicate(format: "label == 'Enregistrer'"))
+        boutons.element(boundBy: boutons.count - 1).tap()
+    }
+
+    func fermerPartage(_ nom: String) {
+        let partage = app.otherElements["ActivityListView"]
+        XCTAssert(partage.waitForExistence(timeout: 20), "la feuille de partage doit s'ouvrir")
+        capture(nom)
+        let fermer = app.buttons["header.closeButton"]
+        if fermer.exists {
+            fermer.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.06)).tap()
+        }
+        XCTAssert(partage.waitForNonExistence(timeout: 10), "la feuille de partage doit se fermer")
+    }
+
+    func testConcepteur() {
+        // 1. Premier lancement, présentation « petit écran » choisie d'office.
+        app.launch()
+        trouver("Toutes les questions", delai: 60)
+        capture("01-accueil")
+
+        // 2. Import d'une base rangée dans le dossier de l'application.
+        toucher("Bases et domaines")
+        toucher("Ouvrir…")
+        toucher("Importer un fichier")
+        let base = element("essai-import", .cell)
+        for etape in ["Sur mon i", "QCM Concepteur"] where !base.waitForExistence(timeout: 4) {
+            let e = element(etape, .cell)
+            if e.waitForExistence(timeout: 4) { e.tap() }
+        }
+        XCTAssert(base.waitForExistence(timeout: 10), "la base n'est pas dans le sélecteur")
+        capture("02-selecteur")
+        base.tap()
+        let ouvrir = app.buttons["Ouvrir"]
+        if ouvrir.waitForExistence(timeout: 3) && ouvrir.isEnabled { ouvrir.tap() }
+        trouver("Réseaux", delai: 30)
+        capture("03-bases")
+        toucher("Liste")
+        trouver("Quel appareil relie plusieurs réseaux")
+        capture("04-liste")
+
+        // 3. Nouvelle question.
+        toucher("Nouvelle question")
+        let zones = app.textViews
+        saisir(zones.element(boundBy: 0), "Question du mobile")
+        saisir(zones.element(boundBy: 1), "Oui")
+        saisir(zones.element(boundBy: 2), "Non")
+        capture("05-nouvelle-question")
+        toucher("Enregistrer")
+        trouver("Question du mobile")
+
+        // 4. Les bases ouvertes sont retrouvées au démarrage suivant.
+        app.terminate()
+        app.launch()
+        trouver("Quel appareil relie plusieurs réseaux", delai: 60)
+
+        // 5. Sujet PDF et partage.
+        toucher("PDF")
+        let nombre = app.textFields.element(boundBy: app.textFields.count - 1)
+        saisir(nombre, "3")
+        toucher("Tirer les questions")
+        toucher("Créer le sujet et le corrigé")
+        accepterNom("Enregistrer le sujet")
+        trouver("Sujet de 3 questions enregistré", delai: 30)
+        trouver("Fichiers › Sur mon i")
+        capture("06-sujet")
+        toucher("Envoyer le sujet")
+        fermerPartage("07-partage")
+
+        // 6. Paquet pour le Candidat.
+        toucher("Paquet")
+        saisir(app.secureTextFields.element(boundBy: 0), motDePasse)
+        saisir(app.secureTextFields.element(boundBy: 1), motDePasse)
+        toucher("Exporter le paquet n° 1")
+        accepterNom("Enregistrer le paquet")
+        trouver("Paquet n° 1 enregistré", delai: 60)
+        capture("08-paquet")
+
+        // 7. Réglage de l'affichage.
+        toucher("Réglages")
+        trouver("Affichage")
+        capture("09-reglages")
+        toucher("Grand écran", .radioButton)
+        trouver("Tester comme un candidat")
+        capture("10-grand-ecran")
+        toucher("Automatique", .radioButton)
+        XCTAssert(element("Tester comme un candidat").waitForNonExistence(timeout: 10))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        toucher("Questions")
+        capture("11-paysage")
+        XCUIDevice.shared.orientation = .portrait
+    }
+}

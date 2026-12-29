@@ -2,8 +2,8 @@
   // Sujets PDF à remplir (à l'écran ou sur papier), corrigés, correction des PDF rendus.
   import { onMount, untrack } from "svelte";
   import ChoixType from "@qcm/commun/ChoixType.svelte";
-  import { open, save } from "@tauri-apps/plugin-dialog";
-  import { dossiers, proposer } from "./dossiers.svelte";
+  import { estMobile } from "./appareil.svelte";
+  import { choisirFichiers, enregistrerSous, mobile, type Publication } from "./fichiers.svelte";
   import { enErreur, passation, pdf, type Domaine, type EnTetePdf, type PdfCorrige, type QuestionTiree, type ChoixType as ChoixTypeValeur } from "./api";
   import OrdreQuestions from "./OrdreQuestions.svelte";
 
@@ -25,7 +25,15 @@
   let disponibles = $state<number | null>(null);
   let message = $state("");
   let erreur = $state("");
+  /** Mobile : le sujet et le corrigé, prêts à être envoyés. */
+  let publies = $state<Publication | null>(null);
   let copies = $state<PdfCorrige[]>([]);
+
+  let page = $state<HTMLDivElement>();
+  // Un message apparaît en haut de la page : on y remonte pour qu'il soit vu.
+  $effect(() => {
+    if (message || erreur) page?.scrollTo({ top: 0, behavior: "smooth" });
+  });
 
   onMount(async () => {
     try {
@@ -67,20 +75,25 @@
     erreur = "";
     message = "";
     if (!tirees?.length) return;
-    let chemin = await save({
-      title: "Enregistrer le sujet",
-      filters: [{ name: "PDF", extensions: ["pdf"] }],
-      defaultPath: proposer(dossiers.dossier_pdf, `${nomFichier(enTete?.titre ?? "")}.pdf`),
-    });
-    if (!chemin) return;
-    if (!chemin.toLowerCase().endsWith(".pdf")) chemin += ".pdf";
     try {
+      const chemin = await enregistrerSous("pdf", "Enregistrer le sujet", `${nomFichier(enTete?.titre ?? "")}.pdf`);
+      if (!chemin) return;
+      publies = null;
       const r = await pdf.generer(
         tirees.map((q) => q.id),
         chemin,
       );
-      message = `Sujet de ${r.questions} questions enregistré, avec son corrigé : ${r.corrige}`;
+      if (estMobile()) publies = await mobile.publier("pdf", [r.sujet, r.corrige]);
+      message = `Sujet de ${r.questions} questions enregistré, avec son corrigé : ${publies ? publies.emplacement : r.corrige}`;
       tirees = null;
+    } catch (e) {
+      erreur = enErreur(e).message;
+    }
+  }
+
+  async function envoyer(adresse: string) {
+    try {
+      await mobile.partager([adresse]);
     } catch (e) {
       erreur = enErreur(e).message;
     }
@@ -89,19 +102,27 @@
   async function corriger() {
     erreur = "";
     message = "";
-    const choix = await open({
-      title: "PDF remplis à corriger",
-      defaultPath: proposer(dossiers.dossier_pdf),
-      filters: [{ name: "PDF", extensions: ["pdf"] }],
-      multiple: true,
-    });
-    if (!choix || choix.length === 0) return;
-    copies = await pdf.corriger(choix);
+    try {
+      const choix = await choisirFichiers("pdf", "PDF remplis à corriger");
+      if (choix.length) copies = await pdf.corriger(choix);
+    } catch (e) {
+      erreur = enErreur(e).message;
+    }
   }
 </script>
 
-<div class="page">
-  {#if message}<p class="succes">{message}</p>{/if}
+<div class="page" bind:this={page}>
+  {#if message}
+    <div class="succes">
+      {message}
+      {#if publies}
+        <div class="boutons">
+          <button onclick={() => envoyer(publies!.adresses[0])}>Envoyer le sujet…</button>
+          <button onclick={() => envoyer(publies!.adresses[1])}>Envoyer le corrigé…</button>
+        </div>
+      {/if}
+    </div>
+  {/if}
   {#if erreur}<p class="erreur">{erreur}</p>{/if}
 
   <section class="carte">

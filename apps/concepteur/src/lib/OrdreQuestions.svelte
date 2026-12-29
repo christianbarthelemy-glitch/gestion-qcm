@@ -23,6 +23,8 @@
 
   function commencer(e: PointerEvent, i: number) {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    // Au doigt, seule la poignée déplace : ailleurs, le geste fait défiler la page.
+    if (e.pointerType === "touch" && !(e.target as HTMLElement).closest(".poignee")) return;
     e.preventDefault();
     glissee = i;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -89,7 +91,6 @@
     border-radius: 6px;
     background: var(--surface);
     cursor: grab;
-    touch-action: none;
   }
   li.glissee {
     cursor: grabbing;
@@ -98,6 +99,7 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
   }
   .poignee {
+    touch-action: none;
     color: var(--discret);
   }
   .numero {

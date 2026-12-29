@@ -2,9 +2,11 @@
   // Réglages du Concepteur : en-tête des PDF, dossiers par défaut, base ouverte,
   // fusion et division de bases.
   import { onMount } from "svelte";
-  import { open, save } from "@tauri-apps/plugin-dialog";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { adapterAffichage, estMobile } from "./appareil.svelte";
   import Images from "./Images.svelte";
-  import { dossiers, proposer } from "./dossiers.svelte";
+  import { dossiers } from "./dossiers.svelte";
+  import { cheminLisible, choisirBases, demanderNom, dossierPourBases, enregistrerSous, mobile } from "./fichiers.svelte";
   import { SEPARATEUR_DEFAUT, SEPARATEURS } from "./recherche";
   import {
     enErreur,
@@ -35,8 +37,6 @@
     onOuvrir: () => void;
     onNouvelle: () => void;
   } = $props();
-
-  const FILTRE_BASE = [{ name: "Base de QCM", extensions: ["db"] }];
 
   let message = $state("");
   let erreur = $state("");
@@ -98,7 +98,7 @@
 
   // ------------------------------------------------------------ dossiers
 
-  type CleDossier = Exclude<keyof ReglagesPoste, "separateur_recherche">;
+  type CleDossier = Exclude<keyof ReglagesPoste, "separateur_recherche" | "affichage">;
   const LIBELLES: Record<CleDossier, string> = {
     dossier_pdf: "Sujets PDF",
     dossier_bases: "Bases de questions",
@@ -132,42 +132,63 @@
       return `Séparateur des mots clés enregistré : « ${separateur} ».`;
     });
 
+  // ------------------------------------------------------------ affichage
+
+  const AFFICHAGES = [
+    { valeur: "auto", titre: "Automatique", detail: "petit écran sur un téléphone ou une tablette debout, grand écran sinon" },
+    { valeur: "petit", titre: "Petit écran", detail: "tout sur une colonne, adapté au téléphone tenu debout" },
+    { valeur: "grand", titre: "Grand écran", detail: "comme sur ordinateur ; sur un téléphone, écartez deux doigts pour agrandir" },
+  ] as const;
+  let affichage = $state<(typeof AFFICHAGES)[number]["valeur"]>(dossiers.affichage ?? "auto");
+
+  const enregistrerAffichage = () =>
+    action(async () => {
+      await reglages.enregistrer({ ...dossiers, affichage });
+      dossiers.affichage = affichage;
+      adapterAffichage();
+    });
+
   // ------------------------------------------------------------ base
 
   const nomSansExtension = (nom: string) => nom.replace(/\.db$/i, "");
-  const avecExtension = (chemin: string) => (chemin.toLowerCase().endsWith(".db") ? chemin : `${chemin}.db`);
 
   const deplacer = () =>
     action(async () => {
-      const choix = await save({
-        title: "Déplacer la base",
-        filters: FILTRE_BASE,
-        defaultPath: proposer(dossiers.dossier_bases, base.nom),
-      });
+      const choix = await enregistrerSous("base", "Déplacer la base", base.nom);
       if (!choix) return;
-      const liste = await reglages.deplacerBase(avecExtension(choix));
+      const liste = await reglages.deplacerBase(choix);
       onBases(liste);
       return `Base déplacée : ${liste.find((b) => b.travail)?.chemin ?? ""}`;
+    });
+
+  const renommer = () =>
+    action(async () => {
+      await demanderNom({
+        titre: "Renommer la base",
+        libelle: "Renommer",
+        nom: nomSansExtension(base.nom),
+        valider: async (nom) => onBases(await reglages.renommerBase(nom)),
+      });
+    });
+
+  const envoyerBase = () =>
+    action(async () => {
+      const copie = await mobile.publierBase(base.uid);
+      await mobile.partager(copie.adresses);
+      return `Base enregistrée dans ${copie.emplacement}`;
     });
 
   const fusionner = () =>
     action(async () => {
       rapport = null;
-      const sources = await open({
-        title: "Bases à fusionner (choisissez-en au moins deux)",
-        filters: FILTRE_BASE,
-        multiple: true,
-        defaultPath: proposer(dossiers.dossier_bases),
+      const sources = await choisirBases("Bases à fusionner (choisissez-en au moins deux)", {
+        minimum: 2, ouvertesAussi: true, libelle: "Continuer",
       });
-      if (!sources || sources.length === 0) return;
+      if (sources.length === 0) return;
       if (sources.length < 2) throw new Error("Choisissez au moins deux bases (Ctrl + clic).");
-      const destination = await save({
-        title: "Nouvelle base fusionnée",
-        filters: FILTRE_BASE,
-        defaultPath: proposer(dossiers.dossier_bases, "banque-fusionnee.db"),
-      });
+      const destination = await enregistrerSous("base", "Nouvelle base fusionnée", "banque-fusionnee.db");
       if (!destination) return;
-      rapport = await reglages.fusionner(sources, avecExtension(destination));
+      rapport = await reglages.fusionner(sources, destination);
       return `Nouvelle base créée : ${rapport.questions} questions dans ${rapport.domaines} domaine${rapport.domaines > 1 ? "s" : ""}. Les bases d'origine n'ont pas été modifiées.`;
     });
 
@@ -179,22 +200,14 @@
     action(async () => {
       produites = [];
       if (modeDivision === "domaine") {
-        const dossier = await open({
-          title: "Dossier des nouvelles bases (une par domaine)",
-          directory: true,
-          defaultPath: proposer(dossiers.dossier_bases),
-        });
-        if (typeof dossier !== "string") return;
+        const dossier = await dossierPourBases("Dossier des nouvelles bases (une par domaine)");
+        if (!dossier) return;
         produites = await reglages.diviser(dossier);
         return `${produites.length} nouvelle${produites.length > 1 ? "s" : ""} base${produites.length > 1 ? "s" : ""} créée${produites.length > 1 ? "s" : ""}. La base de travail n'a pas été modifiée.`;
       }
-      const destination = await save({
-        title: "Nouvelle base avec la sélection",
-        filters: FILTRE_BASE,
-        defaultPath: proposer(dossiers.dossier_bases, `${nomSansExtension(base.nom)}-extrait.db`),
-      });
+      const destination = await enregistrerSous("base", "Nouvelle base avec la sélection", `${nomSansExtension(base.nom)}-extrait.db`);
       if (!destination) return;
-      const n = await reglages.extraire(avecExtension(destination), {
+      const n = await reglages.extraire(destination, {
         domaines: choisis,
         niveau_min: niveauMin,
         niveau_max: niveauMax,
@@ -207,14 +220,36 @@
   {#if message}<p class="succes">{message}</p>{/if}
   {#if erreur}<p class="erreur">{erreur}</p>{/if}
 
+  {#if estMobile()}
+    <section class="carte">
+      <h2>Affichage</h2>
+      <div class="affichages">
+        {#each AFFICHAGES as a (a.valeur)}
+          <label class="choix">
+            <input type="radio" bind:group={affichage} value={a.valeur} onchange={enregistrerAffichage} />
+            <span><strong>{a.titre}</strong> : <span class="discret">{a.detail}</span></span>
+          </label>
+        {/each}
+      </div>
+    </section>
+  {/if}
+
   <section class="carte">
     <h2>Base de travail</h2>
-    <p class="chemin">{base.chemin}</p>
+    <p class="chemin">{cheminLisible(base.chemin)}</p>
     <div class="boutons">
       <button onclick={onOuvrir}>Ouvrir une autre base…</button>
       <button onclick={onNouvelle}>Nouvelle base…</button>
-      <button onclick={deplacer}>Déplacer la base…</button>
+      {#if estMobile()}
+        <button onclick={renommer}>Renommer…</button>
+        <button onclick={envoyerBase}>Envoyer une copie…</button>
+      {:else}
+        <button onclick={deplacer}>Déplacer la base…</button>
+      {/if}
     </div>
+    {#if estMobile()}
+      <p class="discret">Les bases restent dans l'application : désinstaller QCM Concepteur les efface. « Envoyer une copie… » permet de les sauvegarder ailleurs ou de les ouvrir sur un ordinateur.</p>
+    {/if}
   </section>
 
   <section class="carte">
@@ -228,6 +263,7 @@
     </form>
   </section>
 
+  {#if !estMobile()}
   <section class="carte">
     <h2>Dossiers par défaut</h2>
     <p class="discret">Les fenêtres « Ouvrir » et « Enregistrer » s'ouvrent directement dans ces dossiers. Ils sont retenus pour cet ordinateur.</p>
@@ -246,6 +282,7 @@
       </tbody>
     </table>
   </section>
+  {/if}
 
   <section class="carte">
     <h2>Recherche de questions</h2>
@@ -306,7 +343,7 @@
     {/if}
     <div class="boutons"><button onclick={diviser} disabled={modeDivision === "selection" && niveauMax < niveauMin}>Diviser…</button></div>
     {#if produites.length}
-      <ul>{#each produites as p (p.chemin)}<li>{p.domaine} : {p.questions} question{p.questions > 1 ? "s" : ""} <span class="discret chemin">{p.chemin}</span></li>{/each}</ul>
+      <ul>{#each produites as p (p.chemin)}<li>{p.domaine} : {p.questions} question{p.questions > 1 ? "s" : ""} <span class="discret chemin">{cheminLisible(p.chemin)}</span></li>{/each}</ul>
     {/if}
   </section>
 </div>
@@ -387,6 +424,11 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+  }
+  .affichages {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
   .ligne {
     display: flex;

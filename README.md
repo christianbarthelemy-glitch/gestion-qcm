@@ -2,7 +2,7 @@
 
 Logiciel de gestion de QCM en deux parties :
 
-- **Concepteur** (Windows, Linux) : crée, modifie et supprime les questions, génère les PDF remplissables et exporte un paquet chiffré pour les candidats.
+- **Concepteur** (Windows, Linux, Android 10 et plus, iOS et iPadOS 16.4 et plus) : crée, modifie et supprime les questions, génère les PDF remplissables et exporte un paquet chiffré pour les candidats.
 - **Candidat** (Windows 10 et 11, Linux, Android 10 et plus, iPadOS 16.4 et plus, hors ligne) : propose des séries de questions à partir du paquet chiffré, sans pouvoir le déchiffrer ni l'exporter.
 
 Technologies : Tauri 2, Rust, SQLite, Svelte. Tout est open source.
@@ -51,10 +51,17 @@ L'aide de chaque logiciel (bouton en forme de bouée) est écrite en Markdown da
 
 Sous Windows, les deux installeurs s'installent sans compte administrateur, pour le compte Windows qui les lance.
 
+Sur téléphone et tablette, les applications n'ont pas accès aux dossiers (`src-tauri/src/fichiers.rs`, `src/lib/fichiers.svelte.ts`) :
+
+- les bases vivent dans l'application ; on en importe une copie avec le sélecteur de fichiers, et on envoie une copie par le partage du système ;
+- les sujets PDF, les paquets et les copies de bases sont rangés dans `Documents/QCM Concepteur` sous Android, et dans le dossier de l'application visible depuis Fichiers sous iOS ;
+- la présentation « petit écran » (classe `petit` sur `<html>`, styles dans `src/petit.css`) est choisie d'office sous 960 px de large, ou imposée dans les réglages.
+
 ## Réglages du Concepteur
 
 La roue dentée en haut à droite ouvre les réglages :
 
+- **Affichage** (téléphone et tablette) : automatique, petit écran ou grand écran ;
 - **Base de travail** : ouvrir une autre base, en créer une, ou déplacer la base de travail dans un autre dossier ;
 - **En-tête des sujets PDF** : organisme, titre, consignes et logo, enregistrés dans la base ;
 - **Dossiers par défaut** pour les PDF, les bases et les paquets, retenus pour l'ordinateur (`reglages.json` dans le dossier de configuration) ;
@@ -85,11 +92,11 @@ Ce que garantit le paquet : sans le mot de passe, il est illisible ; une modific
 
 `cd apps/candidat && npm run tauri build` (sous Windows) produit l'installeur `QCM Candidat_…_x64-setup.exe`. Il ne contient aucun secret : celui que produit GitHub Actions convient à tout le monde.
 
-### Version Android
+## Versions Android
 
-Le projet Android est dans `apps/candidat/src-tauri/gen/android`. Deux classes y sont écrites à la main : `MainActivity.kt` (marges de l'écran) et `CopiesPlugin.kt` (copies d'examen dans `Documents/Copies QCM`, partage). L'application ne demande aucune permission, pas même l'accès à Internet.
+Chaque logiciel a son projet Android dans `src-tauri/gen/android`. Deux classes y sont écrites à la main : `MainActivity.kt` (marges de l'écran) et `CopiesPlugin.kt` (Candidat : copies d'examen dans `Documents/Copies QCM`, partage) ou `PartagePlugin.kt` (Concepteur : sujets, paquets et bases dans `Documents/QCM Concepteur`, partage). Les applications ne demandent aucune permission, pas même l'accès à Internet.
 
-GitHub Actions (`.github/workflows/android.yml`) fabrique l'APK et l'essaie de bout en bout sur un téléphone et une tablette simulés (`apps/candidat/essais/android.py`). Pour le fabriquer soi-même, avec le SDK et le NDK Android :
+GitHub Actions (`.github/workflows/android.yml`) fabrique les APK et les essaie de bout en bout sur un téléphone et une tablette simulés (`apps/*/essais/android.py`). Pour le fabriquer soi-même, avec le SDK et le NDK Android :
 
 ```sh
 cd apps/candidat && npm run tauri android build -- --apk --target aarch64 armv7 x86_64

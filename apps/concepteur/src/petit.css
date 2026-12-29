@@ -1,0 +1,520 @@
+/* Présentation « petit écran » (téléphone debout), choisie dans les réglages ou d'office.
+   La classe « petit » est posée sur <html> par lib/appareil.svelte.ts. */
+
+html.petit main {
+  padding: 8px;
+}
+
+html.petit main.accueil {
+  margin: 24px 12px;
+  padding: 20px 16px;
+}
+
+html.petit .barre {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 6px 10px;
+}
+
+html.petit .barre h1 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.petit .barre .onglets {
+  order: 1;
+  width: 100%;
+}
+
+html.petit .barre .onglets button {
+  flex: 1 1 auto;
+  padding: 8px 2px;
+  font-size: 15px;
+}
+
+html.petit .bandeau {
+  margin: 8px 8px 0;
+}
+
+/* ---------------------------------------------------------------- onglet Questions */
+
+html.petit main.questions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html.petit main.questions > section {
+  flex: 1;
+}
+
+html.petit .bascule {
+  display: flex;
+}
+
+html.petit .bascule button {
+  flex: 1;
+  border-radius: 6px 0 0 6px;
+}
+
+html.petit .bascule button + button {
+  margin-left: -1px;
+  border-radius: 0 6px 6px 0;
+}
+
+html.petit .bascule .actif {
+  background: var(--accent-clair);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+html.petit .gauche {
+  flex: 1;
+  overflow-y: auto;
+}
+
+html.petit .gauche > nav {
+  flex: none;
+}
+
+html.petit .gauche ul {
+  max-height: none;
+  overflow: visible;
+}
+
+html.petit .gauche .fermer {
+  width: 44px;
+  height: 44px;
+}
+
+html.petit .retrait {
+  left: 8px;
+  right: 8px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  width: auto;
+  max-width: none;
+  transform: none;
+}
+
+/* La liste devient une suite de fiches ; tout défile ensemble. */
+html.petit .liste-questions {
+  padding: 12px 12px 0;
+  gap: 10px;
+  overflow-y: auto;
+}
+
+html.petit .liste-questions > header {
+  gap: 8px;
+}
+
+html.petit .liste-questions > header h2 {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+html.petit .liste-questions > header > button {
+  flex-shrink: 0;
+}
+
+html.petit .liste-questions .repli {
+  display: none;
+}
+
+html.petit .liste-questions .filtres {
+  gap: 10px;
+}
+
+html.petit .liste-questions .filtres > label:not(.case, .mots) {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+html.petit .liste-questions .filtres select {
+  max-width: 65%;
+}
+
+html.petit .liste-questions .niveaux {
+  flex-wrap: wrap;
+}
+
+html.petit .liste-questions .niveaux button {
+  min-width: 44px;
+}
+
+html.petit .liste-questions .mots {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+html.petit .liste-questions .mots input {
+  min-width: 0;
+}
+
+html.petit .liste-questions .mots-cles .mots:last-child {
+  flex-basis: 100%;
+}
+
+html.petit .liste-questions .comprise {
+  flex-basis: 100%;
+}
+
+html.petit .liste-questions .defilement {
+  overflow: visible;
+  flex: 1 0 auto;
+}
+
+html.petit .liste-questions table,
+html.petit .liste-questions tbody {
+  display: block;
+}
+
+html.petit .liste-questions thead {
+  display: none;
+}
+
+html.petit .liste-questions tr {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "case enonce enonce"
+    "numero infos actions";
+  align-items: center;
+  border-top: 1px solid var(--bordure);
+  padding: 6px 0;
+  /* Une grande base reste fluide : les fiches hors de l'écran ne sont pas dessinées. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 104px;
+}
+
+html.petit .liste-questions tr.choisie {
+  background: var(--accent-clair);
+}
+
+html.petit .liste-questions td {
+  border: none;
+  padding: 0;
+}
+
+html.petit .liste-questions .cocher {
+  grid-area: case;
+  align-self: start;
+}
+
+html.petit .liste-questions .cocher label {
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+html.petit .liste-questions .cocher input {
+  width: 22px;
+  height: 22px;
+}
+
+html.petit .liste-questions .numero {
+  grid-area: numero;
+  text-align: center;
+  font-size: 14px;
+}
+
+html.petit .liste-questions .enonce {
+  grid-area: enonce;
+  padding: 6px 0;
+}
+
+html.petit .liste-questions .enonce .lien {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  width: 100%;
+  min-height: 0;
+}
+
+/* Domaine et niveau partagent une zone, l'un au-dessus de l'autre. */
+html.petit .liste-questions .c-domaine,
+html.petit .liste-questions .c-niveau {
+  grid-area: infos;
+  font-size: 13px;
+  color: var(--discret);
+}
+
+html.petit .liste-questions .c-domaine {
+  align-self: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.petit .liste-questions .c-domaine + .c-niveau {
+  align-self: end;
+}
+
+html.petit .liste-questions .c-niveau::before {
+  content: "Niveau ";
+}
+
+html.petit .liste-questions .c-type,
+html.petit .liste-questions .c-props,
+html.petit .liste-questions .modifier {
+  display: none;
+}
+
+html.petit .liste-questions .actions {
+  grid-area: actions;
+}
+
+/* Modification groupée : au bas de l'écran, pour que la liste ne bouge pas quand on coche. */
+html.petit .liste-questions .groupe {
+  order: 1;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0 -12px;
+  padding: 8px 12px;
+  border-radius: 0;
+  border-top: 1px solid var(--bordure);
+  gap: 8px;
+}
+
+html.petit .liste-questions .groupe .nombre {
+  min-width: 0;
+  flex: 1 0 100%;
+  order: -1;
+  font-size: 14px;
+}
+
+html.petit .liste-questions .groupe > button {
+  flex: 1 1 40%;
+}
+
+html.petit .liste-questions .groupe.sans-choix .nombre,
+html.petit .liste-questions .groupe.sans-choix label,
+html.petit .liste-questions .groupe.sans-choix .principal,
+html.petit .liste-questions .groupe.sans-choix button:disabled {
+  display: none;
+}
+
+html.petit .liste-questions .groupe label {
+  flex: 1 1 40%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+html.petit .liste-questions .groupe select,
+html.petit .liste-questions .groupe input {
+  width: 100%;
+  margin: 0;
+  font-size: 16px;
+}
+
+/* ------------------------------------------------------------ question à modifier */
+
+html.petit .editeur {
+  padding: 12px;
+}
+
+html.petit .editeur > header {
+  gap: 8px;
+}
+
+/* « Annuler », toujours visible en bas, fait la même chose. */
+html.petit .editeur > header button {
+  display: none;
+}
+
+html.petit .editeur > header h2 {
+  font-size: 18px;
+}
+
+html.petit .editeur .ligne {
+  gap: 12px;
+}
+
+html.petit .editeur .ligne > label:not(.choix) {
+  flex: 1 1 auto;
+}
+
+html.petit .editeur .ligne select {
+  width: 100%;
+}
+
+html.petit .editeur fieldset {
+  flex-basis: 100%;
+  flex-direction: column;
+}
+
+html.petit .editeur .choix {
+  min-height: 32px;
+}
+
+html.petit .editeur .proposition {
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+}
+
+html.petit .editeur .proposition .contenu {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+html.petit .editeur .proposition .lettre,
+html.petit .editeur .proposition .bonne {
+  padding-top: 0;
+}
+
+html.petit .editeur .outils button {
+  min-width: 44px;
+}
+
+html.petit .editeur > form > footer {
+  bottom: -12px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+html.petit .editeur > form > footer .choix {
+  flex-basis: 100%;
+}
+
+html.petit .editeur > form > footer button {
+  flex: 1;
+}
+
+/* ------------------------------------------- PDF, paquets, réglages, essai, bilan */
+
+html.petit main.seul > * {
+  max-width: none;
+}
+
+html.petit main.seul > .carte > table {
+  min-width: 0;
+}
+
+html.petit main.seul > .carte :is(th, td) {
+  padding: 8px 6px;
+}
+
+html.petit .page {
+  gap: 10px;
+}
+
+html.petit main.seul .carte {
+  padding: 14px 12px;
+}
+
+html.petit .page > .carte {
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+html.petit main.seul fieldset {
+  padding: 8px 10px 12px;
+  min-width: 0;
+}
+
+html.petit main.seul .ligne,
+html.petit main.seul .boutons,
+html.petit main.seul .resume-en-tete {
+  flex-wrap: wrap;
+}
+
+html.petit main.seul .boutons button {
+  flex: 1 1 auto;
+}
+
+html.petit main.seul label:not(.choix, .proposition) {
+  flex-wrap: wrap;
+}
+
+html.petit main.seul label select,
+html.petit main.seul input.moyen,
+html.petit main.seul .large {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+html.petit main.seul .domaines,
+html.petit main.seul .selection {
+  padding-left: 0;
+}
+
+html.petit main.seul form.ligne {
+  align-items: stretch;
+}
+
+html.petit main.seul form.ligne button {
+  flex: 1 1 100%;
+}
+
+html.petit .ordre li {
+  flex-wrap: wrap;
+}
+
+html.petit .ordre .enonce {
+  flex: 1 1 60%;
+  white-space: normal;
+}
+
+html.petit .ordre .infos {
+  flex: 1;
+  padding-left: 8px;
+}
+
+html.petit .ordre .actions button {
+  min-width: 44px;
+}
+
+html.petit .ordre .poignee {
+  padding: 10px 8px;
+  font-size: 20px;
+}
+
+/* ------------------------------------------------------------------- écran tactile */
+
+@media (pointer: coarse) {
+  /* Sous 16 px, l'iPhone agrandit la page quand on touche un champ. */
+  textarea.code {
+    font-size: 16px !important;
+  }
+
+  .gauche .boutons {
+    flex-wrap: wrap;
+  }
+
+  /* Tablette couchée : la place va à l'énoncé, qu'il suffit de toucher pour l'ouvrir. */
+  html:not(.petit) .liste-questions :is(.l-type, .c-type, .l-props, .c-props, .modifier) {
+    display: none;
+  }
+
+  html:not(.petit) .liste-questions .l-actions {
+    width: 230px;
+  }
+
+  html:not(.petit) .liste-questions .l-niveau {
+    width: 74px;
+  }
+}
+
+/* Barre d'état, encoche et barre d'accueil de l'iPhone et de l'iPad. */
+html.ios .application {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--surface);
+}
+
+html.ios .application main {
+  background: var(--fond);
+}
+
+html.ios [aria-modal="true"] {
+  margin-top: env(safe-area-inset-top);
+  margin-bottom: env(safe-area-inset-bottom);
+}

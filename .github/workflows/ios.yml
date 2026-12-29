@@ -1,0 +1,83 @@
+name: iPhone et iPad
+
+# Fabrique le Candidat ou le Concepteur pour iPhone et iPad, puis l'essaie sur des appareils simulés.
+# Le .ipa n'est pas signé : chacun le signe avec son compte Apple en l'installant (iloader).
+on:
+  workflow_call:
+    inputs:
+      appli:
+        description: candidat ou concepteur (dossier de apps/)
+        type: string
+        required: true
+      suffixe:
+        description: fin du nom du fichier .ipa
+        type: string
+        required: true
+      icone:
+        description: image de l'icône, dans src-tauri/icons
+        type: string
+        required: true
+      couleur:
+        description: fond de l'icône
+        type: string
+        required: true
+      essai:
+        description: script d'essai, dans apps/<appli>/essais
+        type: string
+        required: true
+      appareils:
+        description: modèles simulés pour l'essai, séparés par des virgules
+        type: string
+        required: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Le projet Xcode n'a aucune retouche : il est refait à chaque fois à partir de la
+      # configuration de Tauri (tauri.conf.json, Info.ios.plist).
+      - name: Projet Xcode et icône
+        working-directory: apps/${{ inputs.appli }}
+        run: |
+          npm run tauri ios init -- --ci
+          npm run tauri icon -- "src-tauri/icons/${{ inputs.icone }}" --ios-color "${{ inputs.couleur }}"
+      - name: Application (.ipa)
+        working-directory: apps/${{ inputs.appli }}
+        run: |
+          npm run tauri ios build -- --ci --no-sign --target aarch64
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          nom=$(node -p "require('./src-tauri/tauri.conf.json').productName.replace(' ', '.')")
+          mkdir -p ../../livrables
+          cp "$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)" "../../livrables/${nom}_${version}_${{ inputs.suffixe }}.ipa"
+      - name: Application pour le simulateur
+        working-directory: apps/${{ inputs.appli }}
+        run: |
+          npm run tauri ios build -- --ci --no-sign --target aarch64-sim
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installeur-ios-${{ inputs.appli }}
+          path: livrables/*.ipa
+          if-no-files-found: error
+      # Dans le même travail que la fabrication : les Mac de GitHub se font parfois attendre.
+      - name: Essai sur appareils simulés
+        timeout-minutes: 45
+        run: |
+          IFS=, read -ra modeles <<< "${{ inputs.appareils }}"
+          for modele in "${modeles[@]}"; do
+            "apps/${{ inputs.appli }}/essais/${{ inputs.essai }}" \
+              "$(ls -d apps/${{ inputs.appli }}/src-tauri/gen/apple/build/arm64-sim/*.app)" "$modele" "captures/$modele"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-ios-${{ inputs.appli }}
+          path: captures

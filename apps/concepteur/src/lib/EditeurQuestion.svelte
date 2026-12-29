@@ -137,7 +137,7 @@
   const lettre = (i: number) => String.fromCharCode(65 + i);
 </script>
 
-<section class="carte">
+<section class="carte editeur">
   <header>
     <h2>{id === null ? "Nouvelle question" : `Modifier la question${numero === null ? "" : ` n° ${numero}`}`}</h2>
     <button onclick={() => onTermine(false)}>Fermer sans enregistrer</button>

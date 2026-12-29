@@ -226,6 +226,8 @@ export interface ReglagesPoste {
   dossier_paquets: string | null;
   /** Signe qui relie par OU les mots clés d'une recherche ; `null` : celui par défaut. */
   separateur_recherche: string | null;
+  /** Présentation ; `null` : automatique, selon la largeur de l'écran. */
+  affichage: "auto" | "petit" | "grand" | null;
 }
 
 export interface QuestionSignalee {
@@ -252,6 +254,8 @@ export const reglages = {
   lire: () => invoke<ReglagesPoste>("reglages_poste"),
   enregistrer: (reglages: ReglagesPoste) => invoke<void>("enregistrer_reglages_poste", { reglages }),
   deplacerBase: (chemin: string) => invoke<InfoBase[]>("deplacer_base", { chemin }),
+  /** Mobile : renomme la base de travail. */
+  renommerBase: (nom: string) => invoke<InfoBase[]>("renommer_base", { nom }),
   fusionner: (sources: string[], destination: string) =>
     invoke<RapportFusion>("fusionner_bases", { sources, destination }),
   extraire: (destination: string, selection: { domaines: number[]; niveau_min: number; niveau_max: number }) =>

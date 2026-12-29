@@ -2,7 +2,7 @@
 // et « Enregistrer », séparateur des mots clés.
 import { reglages, type ReglagesPoste } from "./api";
 
-export const dossiers = $state<ReglagesPoste>({ dossier_pdf: null, dossier_bases: null, dossier_paquets: null, separateur_recherche: null });
+export const dossiers = $state<ReglagesPoste>({ dossier_pdf: null, dossier_bases: null, dossier_paquets: null, separateur_recherche: null, affichage: null });
 
 export async function chargerDossiers() {
   try {

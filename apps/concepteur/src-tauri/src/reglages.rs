@@ -23,6 +23,8 @@ pub struct ReglagesPoste {
     pub dossier_paquets: Option<String>,
     /// Signe qui relie par OU les mots clés d'une recherche (« | » par défaut).
     pub separateur_recherche: Option<String>,
+    /// Présentation : « auto » (par défaut, selon la largeur de l'écran), « petit » ou « grand ».
+    pub affichage: Option<String>,
 }
 
 fn fichier_reglages(app: &AppHandle) -> Reponse<PathBuf> {

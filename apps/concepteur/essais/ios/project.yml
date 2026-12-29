@@ -1,0 +1,23 @@
+# Projet XcodeGen de l'essai sur iPhone et iPad simulés : un test d'interface seul, qui pilote
+# l'application déjà installée.
+name: EssaiConcepteur
+options:
+  deploymentTarget:
+    iOS: "16.4"
+targets:
+  EssaiConcepteur:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [EssaiConcepteur.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: fr.qcm.essai
+      GENERATE_INFOPLIST_FILE: YES
+      TARGETED_DEVICE_FAMILY: "1,2"
+      SWIFT_VERSION: "5.0"
+schemes:
+  EssaiConcepteur:
+    build:
+      targets:
+        EssaiConcepteur: [test]
+    test:
+      targets: [EssaiConcepteur]

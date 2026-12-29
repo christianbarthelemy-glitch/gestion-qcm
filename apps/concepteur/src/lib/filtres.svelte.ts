@@ -19,5 +19,8 @@ export function effacerFiltres() {
   Object.assign(filtres, VIDES, { niveaux: [] });
 }
 
+/** Dernière question ouverte : la liste s'y replace au retour. */
+export const derniere = $state<{ id: number | null }>({ id: null });
+
 /** Identifiants des questions cochées dans la liste, gardés quand on ouvre une question. */
 export const selection = new SvelteSet<number>();

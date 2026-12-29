@@ -22,7 +22,7 @@
   <div class="carte fenetre" role="dialog" aria-modal="true" aria-labelledby="retrait-titre" tabindex="-1"
     onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
     <h3 id="retrait-titre">Retirer des bases de la liste</h3>
-    <p class="discret">Cochez les bases à retirer. Leurs fichiers restent sur l'ordinateur : «&nbsp;Ouvrir…&nbsp;» les remet dans la liste.</p>
+    <p class="discret">Cochez les bases à retirer. Leurs fichiers restent sur l'appareil : «&nbsp;Ouvrir…&nbsp;» les remet dans la liste.</p>
     <ul>
       {#each bases as b (b.uid)}
         <li>

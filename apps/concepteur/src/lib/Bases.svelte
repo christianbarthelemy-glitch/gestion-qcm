@@ -1,5 +1,6 @@
 <script lang="ts">
   // Bases ouvertes : en ouvrir, en créer, en retirer de la liste, choisir la base de travail.
+  import { surRetour } from "./appareil.svelte";
   import type { InfoBase } from "./api";
   import RetirerBases from "./RetirerBases.svelte";
 
@@ -19,6 +20,7 @@
   } = $props();
 
   let choixRetrait = $state(false);
+  surRetour(() => choixRetrait, () => (choixRetrait = false));
 
   const sansExtension = (nom: string) => nom.replace(/\.db$/i, "");
 </script>

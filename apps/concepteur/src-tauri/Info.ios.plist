@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Écrans du système (choix du fichier, partage) en français. -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>fr</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>fr</string>
+	</array>
+	<!-- Bases, sujets et paquets se voient dans Fichiers et sur l'ordinateur relié par câble. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<!-- « Prendre une photo » pour illustrer une question : sans ce texte, iOS ferme l'application. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Prendre une photo pour illustrer une question.</string>
+</dict>
+</plist>

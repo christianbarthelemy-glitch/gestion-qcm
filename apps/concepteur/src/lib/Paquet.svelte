@@ -1,8 +1,8 @@
 <script lang="ts">
   // Paquet pour le logiciel Candidat : export chiffré par mot de passe, vérification, copies.
   import { onMount, untrack } from "svelte";
-  import { open, save } from "@tauri-apps/plugin-dialog";
-  import { dossiers, proposer } from "./dossiers.svelte";
+  import { estMobile } from "./appareil.svelte";
+  import { choisirFichiers, enregistrerSous, mobile, type Publication } from "./fichiers.svelte";
   import {
     api,
     enErreur,
@@ -21,13 +21,13 @@
   let { domaines, bases = [] }: { domaines: Domaine[]; bases?: InfoBase[] } = $props();
   const travail = $derived(bases.find((b) => b.travail));
 
-  const FILTRE_PAQUET = [{ name: "Paquet de QCM", extensions: ["qcmp"] }];
-
   let info = $state<InfoExport | null>(null);
   let historique = $state<LigneExport[]>([]);
   let bilan = $state<LigneBilan[]>([]);
   let erreur = $state("");
   let message = $state("");
+  /** Mobile : le paquet exporté, prêt à être envoyé. */
+  let publie = $state<Publication | null>(null);
   let motDePasse = $state("");
   let confirmation = $state("");
   let voir = $state(false);
@@ -96,9 +96,9 @@
     verifie = null;
     if (problemeMdp) throw new Error(problemeMdp);
     const version = info?.prochaine_version ?? 1;
-    let chemin = await save({ title: "Enregistrer le paquet", filters: FILTRE_PAQUET, defaultPath: proposer(dossiers.dossier_paquets, `qcm-${typePaquet}-v${version}.qcmp`) });
+    const chemin = await enregistrerSous("paquet", "Enregistrer le paquet", `qcm-${typePaquet}-v${version}.qcmp`);
     if (!chemin) return;
-    if (!chemin.toLowerCase().endsWith(".qcmp")) chemin += ".qcmp";
+    publie = null;
     const ligne = await paquets.exporter({
       chemin,
       type_paquet: typePaquet,
@@ -113,13 +113,22 @@
       mot_de_passe: motDePasse,
     });
     motDePasse = confirmation = "";
-    return `Paquet n° ${ligne.version} enregistré : ${ligne.nb_questions} questions chiffrées. Notez bien son mot de passe : il sera demandé à l'installation sur chaque poste, et il ne peut pas être retrouvé.`;
+    if (estMobile()) publie = await mobile.publier("paquet", [chemin]);
+    return `Paquet n° ${ligne.version} enregistré${publie ? ` dans ${publie.emplacement}` : ""} : ${ligne.nb_questions} questions chiffrées. Notez bien son mot de passe : il sera demandé à l'installation sur chaque poste, et il ne peut pas être retrouvé.`;
   });
+
+  async function envoyer() {
+    try {
+      await mobile.partager(publie!.adresses);
+    } catch (e) {
+      erreur = enErreur(e).message;
+    }
+  }
 
   const verifier = () => action(async () => {
     verifie = null;
-    const chemin = await open({ title: "Vérifier un paquet", filters: FILTRE_PAQUET, multiple: false, defaultPath: proposer(dossiers.dossier_paquets) });
-    if (typeof chemin !== "string") return;
+    const [chemin] = await choisirFichiers("paquet", "Vérifier un paquet", false);
+    if (!chemin) return;
     verifie = await paquets.verifier(chemin, mdpVerif);
     mdpVerif = "";
   });
@@ -127,14 +136,8 @@
   let copies = $state<CopieCorrigee[]>([]);
 
   const corrigerCopies = () => action(async () => {
-    const choix = await open({
-      defaultPath: proposer(dossiers.dossier_paquets),
-      title: "Copies d'examen à corriger",
-      filters: [{ name: "Copie d'examen", extensions: ["qcmr"] }],
-      multiple: true,
-    });
-    if (!choix || choix.length === 0) return;
-    copies = await paquets.corrigerCopies(choix);
+    const choix = await choisirFichiers("copie", "Copies d'examen à corriger");
+    if (choix.length) copies = await paquets.corrigerCopies(choix);
   });
 
   const libelleType = (t: string) => (t === "examen" ? "Examen" : "Entraînement");
@@ -142,7 +145,14 @@
 </script>
 
 <div class="page" bind:this={page}>
-  {#if message}<p class="succes">{message}</p>{/if}
+  {#if message}
+    <div class="succes">
+      {message}
+      {#if publie}
+        <div class="boutons"><button onclick={envoyer}>Envoyer le paquet…</button></div>
+      {/if}
+    </div>
+  {/if}
   {#if erreur}<p class="erreur">{erreur}</p>{/if}
 
   {#if info}
@@ -250,7 +260,7 @@
       <h2>Copies d'examen</h2>
       <p class="discret">
         À la fin d'un examen, le logiciel Candidat enregistre une copie chiffrée (fichier .qcmr). Ce
-        Concepteur la lit grâce au paquet d'examen qu'il a exporté : pas besoin de ressaisir le mot de passe. Rapportez ces fichiers (clé USB…) puis corrigez-les ici.
+        Concepteur la lit grâce au paquet d'examen qu'il a exporté : pas besoin de ressaisir le mot de passe. Rapportez ces fichiers (clé USB, messagerie…) puis corrigez-les ici.
       </p>
       <div class="boutons"><button onclick={corrigerCopies}>Corriger des copies…</button></div>
       {#if copies.length > 0}
