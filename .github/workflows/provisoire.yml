@@ -1,5 +1,5 @@
 name: Essai iPhone provisoire (Mac ARM)
-# PROVISOIRE : le même essai sur l'autre type de Mac, pour ne pas attendre le plus lent.
+# PROVISOIRE : le même essai sur un Mac ARM, plus rapide quand il y en a un de libre.
 on:
   push:
     branches: [claude/project-thread-29khhs]
