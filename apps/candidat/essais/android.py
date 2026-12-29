@@ -115,6 +115,14 @@ def valider_mot_de_passe(mot_de_passe):
         time.sleep(2)
 
 
+def toucher_si_present(delai, **selecteur):
+    # Le volet du sélecteur glisse : l'élément trouvé peut disparaître avant d'être touché.
+    try:
+        d(**selecteur).click_exists(timeout=delai)
+    except (u2.exceptions.RPCError, u2.exceptions.UiObjectNotFoundError):
+        time.sleep(1)
+
+
 def installer(bouton, fichier, mot_de_passe):
     toucher(bouton)
     # Le sélecteur s'ouvre sur les fichiers récents, parfois encore vides : on passe alors par
@@ -125,8 +133,8 @@ def installer(bouton, fichier, mot_de_passe):
         ecarter_alerte_systeme()
         # Sur une tablette, la liste des emplacements est déjà affichée.
         if not d(text="Downloads").exists:
-            d(description="Show roots").click_exists(timeout=1)
-        d(text="Downloads").click_exists(timeout=3)
+            toucher_si_present(1, description="Show roots")
+        toucher_si_present(3, text="Downloads")
     # La liste se réorganise pendant son chargement : un toucher peut tomber à côté.
     toucher(fichier)
     for _ in range(5):
