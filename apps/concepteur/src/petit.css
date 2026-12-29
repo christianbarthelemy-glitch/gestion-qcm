@@ -183,7 +183,8 @@ html.petit .liste-questions tr {
   grid-template-columns: 44px minmax(0, 1fr) auto;
   grid-template-areas:
     "case enonce enonce"
-    "numero infos actions";
+    "numero domaine actions"
+    "numero niveau actions";
   align-items: center;
   border-top: 1px solid var(--bordure);
   padding: 6px 0;
@@ -236,23 +237,26 @@ html.petit .liste-questions .enonce .lien {
   min-height: 0;
 }
 
-/* Domaine et niveau partagent une zone, l'un au-dessus de l'autre. */
 html.petit .liste-questions .c-domaine,
 html.petit .liste-questions .c-niveau {
-  grid-area: infos;
   font-size: 13px;
   color: var(--discret);
 }
 
 html.petit .liste-questions .c-domaine {
-  align-self: start;
+  grid-area: domaine;
+  align-self: end;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+html.petit .liste-questions .c-niveau {
+  grid-area: niveau;
+}
+
 html.petit .liste-questions .c-domaine + .c-niveau {
-  align-self: end;
+  align-self: start;
 }
 
 html.petit .liste-questions .c-niveau::before {
