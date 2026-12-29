@@ -63,18 +63,33 @@ final class EssaiCandidat: XCTestCase {
         app.buttons["Installer"].tap()
     }
 
+    /// Touche le premier de ces éléments qui est à l'écran et pas déjà choisi. Tout se lit sur une
+    /// seule photo de l'écran : pendant une animation, l'élément peut disparaître d'un appel à l'autre.
+    func avancer(_ etapes: [XCUIElement]) {
+        let ecran = app.frame
+        for e in etapes {
+            guard e.exists, let photo = try? e.snapshot(), !photo.isSelected else { continue }
+            let milieu = CGPoint(x: photo.frame.midX, y: photo.frame.midY)
+            guard photo.frame.width > 1, ecran.contains(milieu) else { continue }
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: milieu.x - ecran.minX, dy: milieu.y - ecran.minY)).tap()
+            return
+        }
+    }
+
     /// Le paquet est dans le dossier de l'application : Sur mon iPad › QCM Candidat.
     func choisir(_ fichier: String, bouton: String) {
         toucher(bouton)
         let paquet = element(fichier, .cell)
-        for etape in ["Sur mon iPad", "QCM Candidat"] where !paquet.waitForExistence(timeout: 4) {
-            let e = element(etape, .cell)
-            if e.waitForExistence(timeout: 4) { e.tap() }
+        // Le sélecteur met parfois plusieurs secondes à apparaître : on avance d'une étape par tour.
+        let etapes = [element("QCM Candidat", .cell), element("Sur mon iPad", .cell)]
+        for _ in 0..<20 where !paquet.waitForExistence(timeout: 4) {
+            avancer(etapes)
         }
         XCTAssert(paquet.waitForExistence(timeout: 10), "\(fichier) n'est pas dans le sélecteur")
         capture("selecteur-\(fichier)")
         paquet.tap()
-        if !app.secureTextFields.firstMatch.waitForExistence(timeout: 5) {
+        if !app.secureTextFields.firstMatch.waitForExistence(timeout: 10) {
             let ouvrir = app.buttons["Ouvrir"]
             if ouvrir.exists { ouvrir.tap() }
         }

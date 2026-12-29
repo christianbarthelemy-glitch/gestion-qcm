@@ -167,7 +167,7 @@ final class EssaiConcepteur: XCTestCase {
         // Sur iPhone, le sélecteur s'ouvre sur « Récents » ; l'iPad montre déjà les emplacements.
         // Il met parfois plusieurs secondes à apparaître : on avance d'une étape à chaque tour.
         let etapes = [element("QCM Concepteur", .cell), element("Sur mon i", .cell), app.buttons["Explorer"]]
-        for _ in 0..<12 where !base.waitForExistence(timeout: 4) {
+        for _ in 0..<20 where !base.waitForExistence(timeout: 4) {
             avancer(etapes)
         }
         XCTAssert(base.waitForExistence(timeout: 10), "la base n'est pas dans le sélecteur")
