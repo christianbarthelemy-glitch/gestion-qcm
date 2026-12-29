@@ -55,13 +55,18 @@ def chercher(texte, exact=False):
 
 
 def trouver(texte, delai=20, exact=False):
-    fin = time.time() + delai
-    while time.time() < fin:
+    debut, relance = time.time(), False
+    while time.time() < debut + delai or not relance:
         element = chercher(texte, exact)
         if element:
             return element
         ecarter_alerte_systeme()
         time.sleep(0.5)
+        # Android garde parfois une ancienne description de la page web : l'outil la relit.
+        if not relance and time.time() > debut + delai / 2:
+            relance = True
+            print("(description de l'écran relue)", flush=True)
+            d.reset_uiautomator()
     raise AssertionError(f"« {texte} » n'est pas à l'écran")
 
 

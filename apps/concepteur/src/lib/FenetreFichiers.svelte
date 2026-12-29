@@ -71,6 +71,9 @@
     d.repondre(true);
   });
 
+  /** Sans cela, les lecteurs d'écran restent sur la page dessous. */
+  const prendreFocus = (fenetre: HTMLElement) => fenetre.focus();
+
   surRetour(() => d !== null, annuler);
   surRetour(() => aEffacer !== null, () => (aEffacer = null));
 </script>
@@ -91,7 +94,7 @@
       </form>
       </div>
     {:else}
-      <div class="carte fenetre" role="dialog" aria-modal="true" aria-labelledby="fichiers-titre">
+      <div class="carte fenetre" role="dialog" aria-modal="true" aria-labelledby="fichiers-titre" tabindex="-1" {@attach prendreFocus}>
         <h2 id="fichiers-titre">{d.titre}</h2>
         {#if liste && proposees.length}
           <ul>
@@ -143,6 +146,7 @@
   .fenetre {
     width: min(480px, calc(100vw - 24px));
     max-height: 85vh;
+    outline: none;
     padding: 20px;
     display: flex;
     flex-direction: column;
