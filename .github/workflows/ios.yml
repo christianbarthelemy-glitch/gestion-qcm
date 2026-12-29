@@ -29,12 +29,15 @@ on:
         description: modèles simulés pour l'essai, séparés par des virgules
         type: string
         required: true
+      mac:
+        description: image de Mac chez GitHub ; « macos-26 » (ARM) marche aussi, plus vite, mais manque souvent
+        type: string
+        default: macos-26-intel
 
 jobs:
   ipa:
-    # Mac Intel : les Mac ARM de GitHub manquent souvent, et le travail est annulé après 15 min.
-    # Tout marche aussi sur « macos-26 » (ARM).
-    runs-on: macos-26-intel
+    # Faute de Mac ARM libre, GitHub annule le travail après 15 min : d'où les Mac Intel.
+    runs-on: ${{ inputs.mac }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -74,12 +77,13 @@ jobs:
       - name: Application pour le simulateur
         working-directory: apps/${{ inputs.appli }}
         run: |
+          # Sans optimisation, bien plus vite fabriqué ; le .ipa, lui, est optimisé.
           # Sur Mac Intel, Xcode prend parfois l'iPhone réel pour cible : le projet, qui ne sert plus
           # au .ipa, est réservé au simulateur.
           sed -i '' 's/SDKROOT = iphoneos;/SDKROOT = iphonesimulator; SUPPORTED_PLATFORMS = iphonesimulator;/' \
             src-tauri/gen/apple/*.xcodeproj/project.pbxproj
           grep -q 'SUPPORTED_PLATFORMS = iphonesimulator;' src-tauri/gen/apple/*.xcodeproj/project.pbxproj
-          npm run tauri ios build -- --ci --no-sign --target "$([ "$(uname -m)" = arm64 ] && echo aarch64-sim || echo x86_64)"
+          npm run tauri ios build -- --ci --no-sign --debug --target "$([ "$(uname -m)" = arm64 ] && echo aarch64-sim || echo x86_64)"
       - uses: actions/upload-artifact@v4
         with:
           name: installeur-ios-${{ inputs.appli }}

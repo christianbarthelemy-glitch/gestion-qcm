@@ -1,0 +1,17 @@
+name: Essai iPhone provisoire (Mac ARM)
+# PROVISOIRE : le même essai sur l'autre type de Mac, pour ne pas attendre le plus lent.
+on:
+  push:
+    branches: [claude/project-thread-29khhs]
+    paths: [.github/workflows/provisoire.yml]
+jobs:
+  ios-concepteur:
+    uses: ./.github/workflows/ios.yml
+    with:
+      appli: concepteur
+      suffixe: iphone-ipad
+      icone: mobile.png
+      couleur: "#1E7A46"
+      essai: ios/essai.sh
+      appareils: iPhone 17,iPad (A16)
+      mac: macos-26
