@@ -14,7 +14,7 @@
   import Confirmation from "@qcm/commun/Confirmation.svelte";
   import Domaines from "./lib/Domaines.svelte";
   import EditeurQuestion from "./lib/EditeurQuestion.svelte";
-  import Fichiers from "./lib/Fichiers.svelte";
+  import FenetreFichiers from "./lib/FenetreFichiers.svelte";
   import ListeQuestions from "./lib/ListeQuestions.svelte";
   import Paquet from "./lib/Paquet.svelte";
   import Pdf from "./lib/Pdf.svelte";
@@ -249,7 +249,7 @@
     </main>
   {/if}
 
-  <Fichiers />
+  <FenetreFichiers />
 
   {#if confirmerFermeture}
     <Confirmation

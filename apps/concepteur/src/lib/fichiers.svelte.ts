@@ -1,6 +1,6 @@
 // Choix des fichiers. Sur ordinateur : les fenêtres « Ouvrir » et « Enregistrer » du système.
 // Sur téléphone et tablette, les applications n'ont pas accès aux dossiers : les bases restent
-// dans l'application, et Fichiers.svelte affiche la liste des bases ou demande un nom.
+// dans l'application, et FenetreFichiers.svelte affiche la liste des bases ou demande un nom.
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { estMobile } from "./appareil.svelte";
@@ -65,7 +65,7 @@ export interface DemandeNom {
   repondre: (valide: boolean) => void;
 }
 
-/** Fenêtre à afficher par Fichiers.svelte, sur téléphone et tablette. */
+/** Fenêtre à afficher par FenetreFichiers.svelte, sur téléphone et tablette. */
 export const demande = $state<{ courante: DemandeBases | DemandeNom | null }>({ courante: null });
 
 export function demanderNom(d: Pick<DemandeNom, "titre" | "libelle" | "nom" | "valider">): Promise<boolean> {
