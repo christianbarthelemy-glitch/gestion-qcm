@@ -66,6 +66,14 @@ final class EssaiConcepteur: XCTestCase {
         }
     }
 
+    /// Champs dans l'ordre de l'écran : XCTest les donne dans un ordre qui n'est pas celui de la page.
+    func deHautEnBas(_ champs: XCUIElementQuery, auMoins nombre: Int) -> [XCUIElement] {
+        XCTAssert(champs.element(boundBy: nombre - 1).waitForExistence(timeout: 20), "moins de \(nombre) champs à l'écran")
+        return champs.allElementsBoundByIndex.map { ($0, $0.frame) }.sorted {
+            abs($0.1.midY - $1.1.midY) > 8 ? $0.1.midY < $1.1.midY : $0.1.minX < $1.1.minX
+        }.map { $0.0 }
+    }
+
     /// Touche le champ et attend le clavier, lent à venir sur un appareil simulé chargé.
     func ouvrirClavier(_ champ: XCUIElement) {
         for _ in 0..<4 {
@@ -168,10 +176,9 @@ final class EssaiConcepteur: XCTestCase {
 
         // 3. Nouvelle question.
         toucher("Nouvelle question")
-        let zones = app.textViews
-        saisir(zones.element(boundBy: 0), "Question du mobile")
-        saisir(zones.element(boundBy: 1), "Oui")
-        saisir(zones.element(boundBy: 2), "Non")
+        for (rang, texte) in ["Question du mobile", "Oui", "Non"].enumerated() {
+            saisir(deHautEnBas(app.textViews, auMoins: 3)[rang], texte)
+        }
         capture("05-nouvelle-question")
         toucher("Enregistrer")
         trouver("Question du mobile")
@@ -183,8 +190,7 @@ final class EssaiConcepteur: XCTestCase {
 
         // 5. Sujet PDF et partage.
         toucher("PDF")
-        let nombre = app.textFields.element(boundBy: app.textFields.count - 1)
-        saisir(nombre, "3")
+        saisir(deHautEnBas(app.textFields, auMoins: 3).last!, "3")
         toucher("Tirer les questions")
         toucher("Créer le sujet et le corrigé")
         accepterNom("Enregistrer le sujet")
@@ -196,8 +202,8 @@ final class EssaiConcepteur: XCTestCase {
 
         // 6. Paquet pour le Candidat.
         toucher("Paquet")
-        saisir(app.secureTextFields.element(boundBy: 0), motDePasse)
-        saisir(app.secureTextFields.element(boundBy: 1), motDePasse)
+        saisir(deHautEnBas(app.secureTextFields, auMoins: 2)[0], motDePasse)
+        saisir(deHautEnBas(app.secureTextFields, auMoins: 2)[1], motDePasse)
         toucher("Exporter le paquet n° 1")
         accepterNom("Enregistrer le paquet")
         trouver("Paquet n° 1 enregistré", delai: 60)
