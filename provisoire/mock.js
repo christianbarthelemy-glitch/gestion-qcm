@@ -1,9 +1,16 @@
 
 const aff=location.search.includes('grand')?'grand':'petit';const V=location.search.slice(1).split('&');
 const F=HTMLElement.prototype.focus;if(V.includes('sansfocus'))HTMLElement.prototype.focus=function(){if(this.matches('[role=dialog]'))return;F.call(this)};
-new MutationObserver(()=>{const e=document.querySelector('[role=dialog]');if(!e)return;
- if(V.includes('sansmodal'))e.removeAttribute('aria-modal');if(V.includes('sanslabel'))e.removeAttribute('aria-labelledby');
+let vu=null;
+new MutationObserver(()=>{const e=document.querySelector('.fenetre');if(!e||e===vu)return;vu=e;const v=e.parentElement;
  if(V.includes('sansrole')){e.removeAttribute('role');e.removeAttribute('aria-modal')}
+ if(V.includes('sanstab'))e.removeAttribute('tabindex');
+ if(V.includes('corps'))document.body.append(v);
+ if(V.includes('bloc'))v.style.display='block';
+ if(V.includes('absolu'))v.style.position='absolute';
+ if(V.includes('tard'))setTimeout(()=>e.append('fin'),2000);
+ if(V.includes('rattache'))setTimeout(()=>v.parentNode.insertBefore(v,v.nextSibling),2000);
+ if(V.includes('montre'))setTimeout(()=>{v.style.display='none';setTimeout(()=>v.style.display='',300)},1500);
 }).observe(document,{subtree:true,childList:true});
 if(V.includes('secoue'))setInterval(()=>{document.title='t'+Date.now()},1000);
 

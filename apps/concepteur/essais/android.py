@@ -156,9 +156,9 @@ def saisir(champ, texte):
     raise AssertionError(f"« {texte} » n'a pas pu être saisi ; le champ contient « {ecrit} »")
 
 
-def champ_apres(libelle):
+def champ_apres(libelle, exact=False):
     """Position du premier champ de saisie à côté ou en dessous de ce libellé."""
-    haut = amener(libelle).info["bounds"]["top"]
+    haut = amener(libelle, exact).info["bounds"]["top"]
     champs = d(className="android.widget.EditText")
     positions = [centre(champs[i]) for i in range(champs.count)]
     apres = [(y, x) for x, y in positions if y > haut]
@@ -249,7 +249,8 @@ def essai():
     # 4. Nouvelle question.
     toucher("Nouvelle question")
     trouver("Propositions (2 sur 8")  # la liste a aussi un choix « Énoncé et propositions »
-    saisir(champ_apres("Énoncé"), "Question du telephone")
+    # Texte exact : la recherche ignore les majuscules et trouverait « + Image pour l'énoncé ».
+    saisir(champ_apres("Énoncé", exact=True), "Question du telephone")
     for lettre, texte in (("A", "Oui"), ("B", "Non")):
         # L'étiquette du champ n'est pas lue par toutes les versions : il suit le bouton « Retirer ».
         saisir(champ_apres(f"Retirer la proposition {lettre}"), texte)

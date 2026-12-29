@@ -17,7 +17,19 @@ paquet="org.chromium.webview_shell" if shell else "com.android.chrome"
 d=u2.connect()
 os.makedirs("captures",exist_ok=True)
 T="Ouvrir une ou plusieurs"
-for n,v in enumerate(["base","sansmodal","sansrole","sanslabel","sansfocus","grand","secoue","sansrole&sansfocus","base"]):
+def cdp():
+    import json, urllib.request, websocket
+    adb("forward","tcp:9222","localabstract:chrome_devtools_remote")
+    pages=json.load(urllib.request.urlopen("http://localhost:9222/json"))
+    p=[x for x in pages if "essai.html" in x["url"]][0]
+    w=websocket.create_connection(p["webSocketDebuggerUrl"],suppress_origin=True,timeout=10)
+    w.send(json.dumps({"id":1,"method":"Accessibility.getFullAXTree"}))
+    while True:
+        r=json.loads(w.recv())
+        if r.get("id")==1: break
+    w.close()
+    return [(n["ignored"],n.get("role",{}).get("value")) for n in r["result"]["nodes"] if T in str(n.get("name",{}).get("value"))]
+for n,v in enumerate(["sansrole","sanstab","corps","bloc","absolu","tard","rattache","montre","sansrole","sansrole&sanstab","corps&sansrole"]):
     adb("shell","am","force-stop",paquet)
     adb("shell",f"am start -a android.intent.action.VIEW -d 'http://10.0.2.2:8000/essai.html?{v}' {paquet}")
     try:
@@ -26,7 +38,9 @@ for n,v in enumerate(["base","sansmodal","sansrole","sanslabel","sansfocus","gra
         time.sleep(1); d(text="Ouvrir…").click(timeout=10); time.sleep(4)
         a=T in d.dump_hierarchy()
         d.screenshot(f"captures/{n}-{v}.png")
-        print("RESULTAT",v,"visible" if a else "ABSENT",flush=True)
+        try: c=cdp()
+        except Exception as e: c=repr(e)[:150]
+        print("RESULTAT",v,"visible" if a else "ABSENT","| moteur :",c,"| ensuite :",T in d.dump_hierarchy(),flush=True)
     except Exception as e:
         d.screenshot(f"captures/{n}-{v}.png")
         print("RESULTAT",v,"erreur",repr(e)[:200],re.findall(r'text="([^"]+)"',d.dump_hierarchy())[:15],flush=True)

@@ -17,7 +17,7 @@ jobs:
       - run: |
           npm ci
           (cd apps/concepteur && npm run build)
-          pip install uiautomator2==3.15.2 pillow
+          pip install uiautomator2==3.15.2 pillow websocket-client
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
