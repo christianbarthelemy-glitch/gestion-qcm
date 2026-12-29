@@ -132,11 +132,14 @@ def saisir(champ, texte):
         d.send_keys(texte, clear=True)
         time.sleep(1)
         actif = d(className="android.widget.EditText", focused=True)
-        if actif.exists and actif.get_text():
-            break
+        ecrit = actif.get_text() or "" if actif.exists else ""
+        # Un champ vide donne parfois son texte d'aide ; un mot de passe se lit en points.
+        if texte in ecrit or set(ecrit) == {"•"}:
+            fermer_clavier()
+            return
         ecarter_alerte_systeme()
         d.click(x, y)
-    fermer_clavier()
+    raise AssertionError(f"« {texte} » n'a pas pu être saisi ; le champ contient « {ecrit} »")
 
 
 def champ_apres(libelle):
@@ -231,6 +234,7 @@ def essai():
 
     # 4. Nouvelle question.
     toucher("Nouvelle question")
+    trouver("Propositions (2 sur 8")  # la liste a aussi un choix « Énoncé et propositions »
     saisir(champ_apres("Énoncé"), "Question du telephone")
     for lettre, texte in (("A", "Oui"), ("B", "Non")):
         # L'étiquette du champ n'est pas lue par toutes les versions : il suit le bouton « Retirer ».
