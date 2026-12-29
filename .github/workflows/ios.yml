@@ -32,12 +32,14 @@ on:
 
 jobs:
   ipa:
-    runs-on: macos-26
+    # Mac Intel : les Mac ARM de GitHub manquent souvent, et le travail est annulé après 15 min.
+    # Tout marche aussi sur « macos-26 » (ARM).
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -61,7 +63,7 @@ jobs:
       - name: Application pour le simulateur
         working-directory: apps/${{ inputs.appli }}
         run: |
-          npm run tauri ios build -- --ci --no-sign --target aarch64-sim
+          npm run tauri ios build -- --ci --no-sign --target "$([ "$(uname -m)" = arm64 ] && echo aarch64-sim || echo x86_64)"
       - uses: actions/upload-artifact@v4
         with:
           name: installeur-ios-${{ inputs.appli }}
@@ -69,13 +71,14 @@ jobs:
           if-no-files-found: error
       # Dans le même travail que la fabrication : les Mac de GitHub se font parfois attendre.
       - name: Essai sur appareils simulés
-        timeout-minutes: 45
+        timeout-minutes: 75
         run: |
           IFS=, read -ra modeles <<< "${{ inputs.appareils }}"
+          appli=$(find apps/${{ inputs.appli }}/src-tauri/gen/apple/build/{arm64-sim,x86_64} -maxdepth 1 -name '*.app' 2>/dev/null | head -1)
           echecs=0
           for modele in "${modeles[@]}"; do
             "apps/${{ inputs.appli }}/essais/${{ inputs.essai }}" \
-              "$(ls -d apps/${{ inputs.appli }}/src-tauri/gen/apple/build/arm64-sim/*.app)" "$modele" "captures/$modele" || echecs=$((echecs + 1))
+              "$appli" "$modele" "captures/$modele" || echecs=$((echecs + 1))
           done
           exit "$echecs"
       - uses: actions/upload-artifact@v4
