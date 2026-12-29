@@ -177,6 +177,15 @@ def champ_apres(libelle, exact=False):
     return x, y
 
 
+def champ_au_dessus(position):
+    """Position du champ de saisie juste au-dessus de celui-ci."""
+    champs = d(className="android.widget.EditText")
+    avant = [(y, x) for x, y in (centre(champs[i]) for i in range(champs.count)) if y < position[1]]
+    assert avant, "aucun champ au-dessus"
+    y, x = max(avant)
+    return x, y
+
+
 def nommer(nom, bouton="Enregistrer"):
     """Fenêtre qui demande le nom d'un fichier : son champ est le dernier de la page."""
     trouver("Nom", exact=True)
@@ -298,14 +307,9 @@ def essai():
 
     # 7. Paquet pour le Candidat, relu avec le code du Candidat.
     onglet("Paquet")
-    champs = lambda: d(className="android.widget.EditText", password=True)
-    for _ in range(12):
-        if champs().count >= 2:
-            break
-        d.swipe_ext("up", scale=0.4)
-        time.sleep(1)
-    for i in (0, 1):
-        saisir(champs()[i], MOT_DE_PASSE)
+    # Le titre du cadre s'appelle aussi « Mot de passe » : on part du second champ.
+    saisir(champ_au_dessus(champ_apres("Confirmation", exact=True)), MOT_DE_PASSE)
+    saisir(champ_apres("Confirmation", exact=True), MOT_DE_PASSE)
     amener("Exporter le paquet n° 1").click()
     nommer("Paquet du mobile")
     trouver("Paquet n° 1 enregistré", 60)
