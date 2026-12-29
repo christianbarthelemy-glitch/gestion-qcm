@@ -95,21 +95,23 @@ final class EssaiConcepteur: XCTestCase {
     func saisir(_ champ: XCUIElement, _ texte: String) {
         XCTAssert(champ.waitForExistence(timeout: 20), "champ introuvable pour « \(texte) »")
         amener(champ)
-        ouvrirClavier(champ)
-        if let ancien = champ.value as? String, !ancien.isEmpty, ancien != champ.placeholderValue {
-            champ.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ancien.count))
+        // Sur un Mac chargé, des frappes se perdent parfois en route : on recommence, comme on le
+        // ferait à la main. Un mot de passe se lit en points, un par lettre.
+        let secret = champ.elementType == .secureTextField
+        func ecrit() -> Bool {
+            let valeur = champ.value as? String ?? ""
+            return secret ? valeur.count == texte.count : valeur == texte
         }
-        champ.typeText(texte)
-        if champ.elementType == .secureTextField {
-            // Un mot de passe se lit en points, un par lettre.
-            for _ in 0..<30 where (champ.value as? String ?? "").count != texte.count {
-                Thread.sleep(forTimeInterval: 1)
+        for _ in 0..<3 {
+            ouvrirClavier(champ)
+            if let ancien = champ.value as? String, !ancien.isEmpty, ancien != champ.placeholderValue {
+                champ.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ancien.count))
             }
-        } else {
-            // Les dernières lettres s'affichent parfois avec du retard.
-            let ecrit = expectation(for: NSPredicate(format: "value == %@", texte), evaluatedWith: champ)
-            wait(for: [ecrit], timeout: 30)
+            champ.typeText(texte)
+            for _ in 0..<20 where !ecrit() { Thread.sleep(forTimeInterval: 1) }
+            if ecrit() { break }
         }
+        XCTAssert(ecrit(), "« \(texte) » mal écrit : \(champ.value ?? "vide")")
         fermerClavier()
     }
 
