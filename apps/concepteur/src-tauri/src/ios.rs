@@ -59,7 +59,11 @@ pub fn partager(app: &AppHandle, chemins: Vec<String>) -> tauri::Result<()> {
             )
         };
         // Sur iPad, la feuille est une bulle : sans point d'ancrage, l'application s'arrête.
-        if let Some(bulle) = feuille.popoverPresentationController() {
+        // Sur iPhone, ce même ancrage la réduirait à un coin de l'écran.
+        let bulle = (appareil() == "iPad")
+            .then(|| feuille.popoverPresentationController())
+            .flatten();
+        if let Some(bulle) = bulle {
             let taille = vue.bounds().size;
             let centre = CGPoint::new(taille.width / 2.0, taille.height / 2.0);
             bulle.setSourceView(Some(vue));

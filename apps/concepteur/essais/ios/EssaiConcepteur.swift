@@ -155,7 +155,12 @@ final class EssaiConcepteur: XCTestCase {
     func fermerPartage(_ nom: String) {
         let partage = app.otherElements["ActivityListView"]
         XCTAssert(partage.waitForExistence(timeout: 20), "la feuille de partage doit s'ouvrir")
+        // Entière et lisible, pas réduite à un coin de l'écran.
+        let large = NSPredicate { _, _ in partage.exists && partage.frame.width >= 300 }
+        let attente = XCTNSPredicateExpectation(predicate: large, object: nil)
+        let etat = XCTWaiter().wait(for: [attente], timeout: 30)
         capture(nom)
+        XCTAssertEqual(etat, .completed, "la feuille de partage doit être assez large")
         // La feuille s'ouvre et se referme lentement sur un Mac chargé : on insiste.
         for _ in 0..<4 {
             let fermer = app.buttons["header.closeButton"]
