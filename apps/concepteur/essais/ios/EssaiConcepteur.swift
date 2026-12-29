@@ -156,11 +156,15 @@ final class EssaiConcepteur: XCTestCase {
         let partage = app.otherElements["ActivityListView"]
         XCTAssert(partage.waitForExistence(timeout: 20), "la feuille de partage doit s'ouvrir")
         capture(nom)
-        let fermer = app.buttons["header.closeButton"]
-        if fermer.exists {
-            fermer.tap()
-        } else {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.06)).tap()
+        // La feuille s'ouvre et se referme lentement sur un Mac chargé : on insiste.
+        for _ in 0..<4 {
+            let fermer = app.buttons["header.closeButton"]
+            if fermer.waitForExistence(timeout: 10) {
+                avancer([fermer])
+            } else {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.06)).tap()
+            }
+            if partage.waitForNonExistence(timeout: 20) { return }
         }
         XCTAssert(partage.waitForNonExistence(timeout: 10), "la feuille de partage doit se fermer")
     }
@@ -251,7 +255,8 @@ final class EssaiConcepteur: XCTestCase {
         trouver("Tester comme un candidat")
         capture("10-grand-ecran")
         choisir("Automatique")
-        XCTAssert(element("Tester comme un candidat").waitForNonExistence(timeout: 10))
+        capture("10-retour-automatique")
+        XCTAssert(element("Tester comme un candidat").waitForNonExistence(timeout: 20))
         XCUIDevice.shared.orientation = .landscapeLeft
         toucher("Questions")
         capture("11-paysage")

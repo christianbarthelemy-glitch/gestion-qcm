@@ -21,11 +21,17 @@ function largeurEcran() {
 /** Applique le réglage « Affichage » (automatique, petit écran, grand écran). */
 export function adapterAffichage() {
   const choix = estMobile() ? (dossiers.affichage ?? "auto") : "auto";
-  const reduire = choix === "grand" && largeurEcran() < LARGEUR_GRAND;
+  const ecran = largeurEcran();
+  const reduire = choix === "grand" && ecran < LARGEUR_GRAND;
   const page = `${reduire ? `width=${LARGEUR_GRAND}` : "width=device-width, initial-scale=1.0"}, viewport-fit=cover`;
   const balise = document.querySelector<HTMLMetaElement>("meta[name=viewport]")!;
   if (balise.content !== page) balise.content = page;
-  appareil.petit = choix === "petit" || (choix === "auto" && window.innerWidth < LARGEUR_MINIMALE);
+  // En quittant « Grand écran », iOS donne encore un moment à la page son ancienne largeur, sans
+  // toujours prévenir quand elle change : celle de l'écran tranche alors.
+  const largeur = estMobile() ? Math.min(ecran, window.innerWidth) : window.innerWidth;
+  appareil.petit = choix === "petit" || (choix === "auto" && largeur < LARGEUR_MINIMALE);
+  // Les marges de la barre d'état ne suivent pas la réduction de la page.
+  document.documentElement.style.setProperty("--reduction", String(reduire ? LARGEUR_GRAND / ecran : 1));
   document.documentElement.classList.toggle("petit", appareil.petit);
   document.documentElement.classList.toggle("ios", appareil.systeme === "ios");
 }

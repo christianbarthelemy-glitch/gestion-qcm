@@ -510,7 +510,9 @@ html.petit .ordre .poignee {
 
 /* Barre d'état, encoche et barre d'accueil de l'iPhone et de l'iPad. */
 html.ios .application {
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  --m: var(--reduction, 1);
+  padding: calc(env(safe-area-inset-top) * var(--m)) calc(env(safe-area-inset-right) * var(--m))
+    calc(env(safe-area-inset-bottom) * var(--m)) calc(env(safe-area-inset-left) * var(--m));
   background: var(--surface);
 }
 
@@ -519,6 +521,6 @@ html.ios .application main {
 }
 
 html.ios [aria-modal="true"] {
-  margin-top: env(safe-area-inset-top);
-  margin-bottom: env(safe-area-inset-bottom);
+  margin-top: calc(env(safe-area-inset-top) * var(--reduction, 1));
+  margin-bottom: calc(env(safe-area-inset-bottom) * var(--reduction, 1));
 }
