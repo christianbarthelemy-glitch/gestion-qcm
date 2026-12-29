@@ -58,9 +58,16 @@ final class EssaiCandidat: XCTestCase {
     func valider(_ motDePasse: String) {
         let champ = app.secureTextFields.firstMatch
         XCTAssert(champ.waitForExistence(timeout: 20), "le mot de passe n'est pas demandé")
-        ouvrirClavier(champ)
-        champ.typeText(motDePasse)
-        app.buttons["Installer"].tap()
+        let installer = app.buttons["Installer"]
+        // Après un mauvais mot de passe, la frappe se perd parfois : le champ reste vide et le
+        // bouton grisé. On recommence alors, comme le ferait un formateur.
+        for _ in 0..<4 {
+            ouvrirClavier(champ)
+            champ.typeText(motDePasse)
+            if installer.isEnabled { break }
+            Thread.sleep(forTimeInterval: 2)
+        }
+        installer.tap()
     }
 
     /// Touche le premier de ces éléments qui est à l'écran et pas déjà choisi. Tout se lit sur une
