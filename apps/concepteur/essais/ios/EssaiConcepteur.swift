@@ -55,11 +55,15 @@ final class EssaiConcepteur: XCTestCase {
         e.tap()
     }
 
-    func amener(_ e: XCUIElement) {
+    func amener(_ e: XCUIElement, bas: CGFloat = 0.93) {
         let ecran = app.frame
+        var avant: CGFloat = -1
         for _ in 0..<20 {
             let y = e.frame.midY
-            if y > ecran.height * 0.12 && y < ecran.height * 0.93 && e.isHittable { return }
+            let visible = y > ecran.height * 0.12 && y < ecran.height * 0.93 && e.isHittable
+            // En fin de page, l'élément ne monte plus : il reste où il est.
+            if visible && (y < ecran.height * bas || abs(y - avant) < 2) { return }
+            avant = y
             let haut = y < ecran.height * 0.5
             let de = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: haut ? 0.3 : 0.5))
             let vers = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: haut ? 0.5 : 0.3))
@@ -88,13 +92,23 @@ final class EssaiConcepteur: XCTestCase {
         for _ in 0..<4 {
             // Au bout du champ : le curseur se place ainsi après le texte déjà écrit.
             champ.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-            if app.keyboards.firstMatch.waitForExistence(timeout: 5) { return }
+            if app.keyboards.firstMatch.waitForExistence(timeout: 5), actif(champ) { return }
         }
+    }
+
+    /// Le clavier peut être resté ouvert pour un autre champ.
+    func actif(_ champ: XCUIElement) -> Bool {
+        for _ in 0..<5 {
+            if champ.value(forKey: "hasKeyboardFocus") as? Bool == true { return true }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        return false
     }
 
     func saisir(_ champ: XCUIElement, _ texte: String) {
         XCTAssert(champ.waitForExistence(timeout: 20), "champ introuvable pour « \(texte) »")
-        amener(champ)
+        // Assez haut pour ne pas toucher, à sa place, la barre « Enregistrer » fixée en bas.
+        amener(champ, bas: 0.7)
         // Sur un Mac chargé, des frappes se perdent parfois en route : on recommence, comme on le
         // ferait à la main. Un mot de passe se lit en points, un par lettre.
         let secret = champ.elementType == .secureTextField

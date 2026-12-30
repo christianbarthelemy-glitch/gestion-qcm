@@ -38,6 +38,9 @@ jobs:
   ipa:
     # Faute de Mac ARM libre, GitHub annule le travail après 15 min : d'où les Mac Intel.
     runs-on: ${{ inputs.mac }}
+    env:
+      # Un cœur reste libre : occupé en entier, le Mac Intel perd parfois le contact avec GitHub.
+      CARGO_BUILD_JOBS: 3
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
