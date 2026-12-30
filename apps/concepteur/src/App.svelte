@@ -200,7 +200,7 @@
   {:else if onglet === "pdf"}
     <main class="seul">{#key cleBases}<Pdf {domaines} plusieursBases={bases.length > 1} onReglages={() => (onglet = "reglages")} />{/key}</main>
   {:else if onglet === "paquet"}
-    <main class="seul">{#key cleBases}<Paquet {domaines} {bases} />{/key}</main>
+    <main class="seul">{#key cleBases}<Paquet {domaines} {resumes} {bases} />{/key}</main>
   {:else if onglet === "tester"}
     <main class="seul"><Tester {domaines} /></main>
   {:else if onglet === "bilan"}
@@ -314,11 +314,14 @@
   }
   .base {
     margin-left: auto;
+    /* Dans une fenêtre étroite, le nom de la base est coupé plutôt que les boutons. */
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 8px;
   }
   .base span {
+    min-width: 0;
     max-width: 280px;
     overflow: hidden;
     text-overflow: ellipsis;

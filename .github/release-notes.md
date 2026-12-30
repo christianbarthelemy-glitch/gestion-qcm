@@ -1,3 +1,11 @@
+## Nouveautés de la version 0.8
+
+- **Sons et vidéos** : une question et chacune de ses réponses peuvent avoir un son ou une vidéo. Le Candidat les joue avec lecture, pause, arrêt, recul et avance de 10 secondes, curseur de position et vidéo agrandie. Formats conseillés : MP3, M4A et MP4 (H.264), 100 Mo au plus par fichier.
+- **Choix des questions d'un paquet** : les mêmes filtres et la même liste à cocher que dans l'onglet « Questions », et un bouton « Aucun domaine » pour partir de zéro.
+- **Correction** : le logo et l'en-tête des sujets PDF sont enregistrés aussitôt et retrouvés à la session suivante, même avec plusieurs bases ouvertes.
+
+À savoir : une base ouverte avec la version 0.8 ne s'ouvre plus avec les versions précédentes du Concepteur ; mettez à jour tous les postes des formateurs. Les paquets avec un son ou une vidéo demandent le Candidat 0.8 ; les autres paquets restent lisibles par les versions précédentes.
+
 ## Nouveautés de la version 0.7
 
 - **Concepteur pour Android, iPhone et iPad** : rédiger et retrouver les questions, essayer une série, créer et corriger des sujets PDF, exporter des paquets et corriger des copies, sans Internet. Les bases s'importent et s'envoient par le partage de l'appareil ; ce sont les mêmes fichiers `.db` que sur ordinateur.
@@ -35,8 +43,8 @@ Les bases de questions et les paquets de la version 0.2 restent compatibles.
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM Concepteur_0.7.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
-| `QCM Candidat_0.7.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
+| `QCM Concepteur_0.8.0_x64-setup.exe` | Les formateurs qui rédigent les questions |
+| `QCM Candidat_0.8.0_x64-setup.exe` | Les postes des candidats (sans Internet) |
 
 Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléchargement pendant l'installation.
 
@@ -48,14 +56,14 @@ Double-cliquez sur l'installeur : il contient tout ce qu'il faut, aucun téléch
 | `….x86_64.rpm` | Fedora, openSUSE : double-cliquez, puis « Installer » |
 | `…_amd64.AppImage` | Toutes les autres : clic droit, « Propriétés », cochez « Autoriser l'exécution comme un programme », puis double-cliquez |
 
-Chaque fichier existe pour le Concepteur et pour le Candidat. Après l'installation, « QCM Concepteur » et « QCM Candidat » apparaissent dans le menu des applications.
+Chaque fichier existe pour le Concepteur et pour le Candidat. Si un son ou une vidéo ne se lit pas, installez `gstreamer1.0-libav` (Ubuntu, Debian, Mint) ou `gstreamer1-plugin-libav` (Fedora). Après l'installation, « QCM Concepteur » et « QCM Candidat » apparaissent dans le menu des applications.
 
 ## Android (10 et plus, téléphone et tablette)
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM.Concepteur_0.7.0_android.apk` | Les formateurs qui rédigent les questions (icône verte) |
-| `QCM.Candidat_0.7.0_android.apk` | Les candidats (icône bleue) |
+| `QCM.Concepteur_0.8.0_android.apk` | Les formateurs qui rédigent les questions (icône verte) |
+| `QCM.Candidat_0.8.0_android.apk` | Les candidats (icône bleue) |
 
 Copiez le fichier sur l'appareil, touchez-le, puis acceptez l'installation depuis cette source quand Android le demande. Les sujets et les paquets du Concepteur sont enregistrés dans `Documents/QCM Concepteur`. Pour le Candidat, copiez aussi le paquet `.qcmp` : le formateur l'installe avec son mot de passe. Les copies d'examen sont enregistrées dans `Documents/Copies QCM`.
 
@@ -63,8 +71,8 @@ Copiez le fichier sur l'appareil, touchez-le, puis acceptez l'installation depui
 
 | Fichier | Pour qui |
 |---|---|
-| `QCM.Concepteur_0.7.0_iphone-ipad.ipa` | Les formateurs, sur iPhone et iPad (icône verte) |
-| `QCM.Candidat_0.7.0_ipad.ipa` | Les candidats, sur iPad (icône bleue) |
+| `QCM.Concepteur_0.8.0_iphone-ipad.ipa` | Les formateurs, sur iPhone et iPad (icône verte) |
+| `QCM.Candidat_0.8.0_ipad.ipa` | Les candidats, sur iPad (icône bleue) |
 
 Ces fichiers ne sont pas signés : installez-les par câble depuis un ordinateur avec [iloader](https://iloader.app) et un compte Apple. Une application fonctionne un an avec un compte développeur payant, sept jours avec un compte gratuit ; il suffit ensuite de la réinstaller par-dessus, sans la supprimer.
 

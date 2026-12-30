@@ -3,10 +3,12 @@
 
   /** Nombre de lignes d'une zone de texte, pour qu'elle s'agrandisse avec son contenu. */
   const lignes = (texte: string) => Math.min(20, texte.split("\n").length + (texte.includes("\n") ? 1 : 0));
-  // Création et modification d'une question : énoncé, niveau, type, propositions, images.
-  import { tick, untrack } from "svelte";
-  import { api, enErreur, type Domaine, type ErreurApi, type InfoBase, type Question } from "./api";
+  // Création et modification d'une question : énoncé, niveau, type, propositions, images, sons
+  // et vidéos.
+  import { onDestroy, tick, untrack } from "svelte";
+  import { api, medias, enErreur, type Domaine, type ErreurApi, type InfoBase, type Question } from "./api";
   import Images from "./Images.svelte";
+  import Medias from "./Medias.svelte";
 
   const MIN = 2;
   const MAX = 8;
@@ -44,10 +46,11 @@
       explication: "",
       active: true,
       reponses: [
-        { id: null, texte: "", correcte: true, images: [] },
-        { id: null, texte: "", correcte: false, images: [] },
+        { id: null, texte: "", correcte: true, images: [], medias: [] },
+        { id: null, texte: "", correcte: false, images: [], medias: [] },
       ],
       images: [],
+      medias: [],
     };
   }
 
@@ -57,6 +60,9 @@
   let encoreUne = $state(false);
   let boiteErreur = $state<HTMLDivElement>();
   let baseCible = $state<number | null>(untrack(() => bases.find((b) => b.travail)?.uid ?? null));
+
+  // Les fichiers choisis et non enregistrés ne servent plus une fois l'éditeur fermé.
+  onDestroy(() => void medias.oublier());
 
   // Recharger seulement quand on change de question.
   $effect(() => {
@@ -96,7 +102,7 @@
   }
 
   function ajouterReponse() {
-    question!.reponses.push({ id: null, texte: "", correcte: false, images: [] });
+    question!.reponses.push({ id: null, texte: "", correcte: false, images: [], medias: [] });
   }
 
   function retirerReponse(index: number) {
@@ -121,6 +127,7 @@
         suivante.domaine_id = q.domaine_id;
         suivante.niveau = q.niveau;
         question = suivante;
+        await medias.oublier();
         if (q.type_question === "multiple") changerType("multiple");
       } else {
         onTermine(true);
@@ -197,6 +204,7 @@
           class={{ code: contientCode(question.enonce) }}></textarea>
       </label>
       <Images bind:images={question.images} libelle="Image pour l'énoncé" />
+      <Medias bind:medias={question.medias} libelle="Son ou vidéo pour l'énoncé" />
 
       <div class="propositions">
         <h3>Propositions <span class="discret">({question.reponses.length} sur {MAX} au maximum ; cochez la ou les bonnes réponses)</span></h3>
@@ -217,6 +225,7 @@
                 aria-label="Texte de la proposition {lettre(i)}" rows={lignes(reponse.texte)}
                 class={{ code: contientCode(reponse.texte) }}></textarea>
               <Images bind:images={reponse.images} libelle="Image" petit />
+              <Medias bind:medias={reponse.medias} />
             </div>
             <div class="outils">
               <button type="button" title="Monter" aria-label="Monter la proposition {lettre(i)}"

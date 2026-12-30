@@ -31,6 +31,9 @@ type Reponse<T> = Result<T, ErreurApi>;
 /// d'œil.
 const MASQUE: [u8; 32] = *b"qcm-candidat:cle-du-paquet:v1:!!";
 
+/// Nom du paquet installé, dans le dossier du logiciel.
+const FICHIER_PAQUET: &str = "paquet.qcmp";
+
 fn masquer(cle: &[u8; 32]) -> Zeroizing<Vec<u8>> {
     Zeroizing::new(cle.iter().zip(MASQUE).map(|(a, b)| a ^ b).collect())
 }
@@ -93,11 +96,13 @@ fn dossier_paquet(app: &AppHandle) -> Reponse<PathBuf> {
 /// Au démarrage : le paquet installé, rouvert avec la clé retenue à l'installation.
 fn charger_paquet(app: &AppHandle) -> Option<PaquetOuvert> {
     let dossier = dossier_paquet(app).ok()?;
-    let fichier = fs::read(dossier.join("paquet.qcmp")).ok()?;
+    // Le début du fichier seulement : les sons et les vidéos se lisent à la demande.
+    let mut paquet = fs::File::open(dossier.join(FICHIER_PAQUET)).ok()?;
+    let tete = qcm_paquet::lire_tete(&mut paquet).ok()?;
     let masquee = Zeroizing::new(fs::read(dossier.join("paquet.cle")).ok()?);
     let octets: [u8; 32] = masquee.as_slice().try_into().ok()?;
     let cle = CleSecrete::depuis_octets(&masquer(&octets))?;
-    PaquetOuvert::ouvrir_avec_cle(&fichier, &cle).ok()
+    PaquetOuvert::ouvrir_avec_cle(&tete, &cle).ok()
 }
 
 // ------------------------------------------------------------- informations
@@ -186,6 +191,7 @@ fn installer_paquet(
     let octets = lire_fichier_choisi(&app, &chemin)
         .map_err(|e| ErreurApi::simple(format!("Impossible de lire le fichier : {e}")))?;
     let paquet = PaquetOuvert::ouvrir(&octets, &mot_de_passe)?;
+    paquet.verifier_medias(&octets)?;
     {
         let mut actuel = verrou(&etat.paquet)?;
         let dossier = dossier_paquet(&app)?;
@@ -193,7 +199,7 @@ fn installer_paquet(
             fs::write(dossier.join(nom), contenu)
                 .map_err(|e| ErreurApi::simple(format!("Impossible d'installer le paquet : {e}")))
         };
-        ecrire("paquet.qcmp", &octets)?;
+        ecrire(FICHIER_PAQUET, &octets)?;
         ecrire("paquet.cle", &masquer(paquet.cle().octets()))?;
         *actuel = Some(paquet);
     }
@@ -239,6 +245,7 @@ fn question(paquet: &PaquetOuvert, rang: usize) -> Reponse<Question> {
             correcte: bonnes.contains(&p.id),
             texte: p.texte,
             images: p.images,
+            medias: p.medias,
         })
         .collect();
     reponses.shuffle(&mut rand::rng());
@@ -252,6 +259,7 @@ fn question(paquet: &PaquetOuvert, rang: usize) -> Reponse<Question> {
         active: true,
         reponses,
         images: q.images,
+        medias: q.medias,
     })
 }
 
@@ -347,6 +355,21 @@ fn repondre(
 #[tauri::command]
 fn effacer_reponse(etat: State<'_, Etat>, index: usize) -> Reponse<()> {
     avec_serie(&etat, |s| Ok(s.passation.effacer(index, Instant::now())?))
+}
+
+/// Déchiffre un son ou une vidéo du paquet, au moment de le jouer. Rien n'est écrit en clair sur
+/// le disque.
+#[tauri::command(async)]
+fn lire_media(app: AppHandle, etat: State<'_, Etat>, id: i64) -> Reponse<tauri::ipc::Response> {
+    let paquet = verrou(&etat.paquet)?;
+    let paquet = paquet
+        .as_ref()
+        .ok_or_else(|| ErreurApi::simple("Aucun paquet de questions n'est installé."))?;
+    let mut fichier = fs::File::open(dossier_paquet(&app)?.join(FICHIER_PAQUET))
+        .map_err(|e| ErreurApi::simple(format!("Impossible de lire le paquet : {e}")))?;
+    let rang = usize::try_from(id).map_err(|_| ErreurApi::simple("Média inconnu."))?;
+    let contenu = paquet.media(rang, &mut fichier)?.to_vec();
+    Ok(tauri::ipc::Response::new(contenu))
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -574,6 +597,7 @@ pub fn run() {
             demarrer_test,
             repondre,
             effacer_reponse,
+            lire_media,
             terminer_test,
             partager_copie,
             abandonner_test,

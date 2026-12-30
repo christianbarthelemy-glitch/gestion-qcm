@@ -264,6 +264,10 @@ final class EssaiConcepteur: XCTestCase {
         ouvrirSection("Paquet")
         saisir(deHautEnBas(app.secureTextFields, auMoins: 2)[0], motDePasse)
         saisir(deHautEnBas(app.secureTextFields, auMoins: 2)[1], motDePasse)
+        // Aucun domaine, puis tous : le paquet doit bien contenir les trois questions.
+        toucher("Aucun domaine")
+        capture("08-aucun-domaine")
+        toucher("Tous les domaines")
         toucher("Exporter le paquet n° 1")
         accepterNom("Enregistrer le paquet")
         trouver("Paquet n° 1 enregistré", delai: 60)

@@ -318,6 +318,12 @@ def essai():
     # Le titre du cadre s'appelle aussi « Mot de passe » : on part du second champ.
     saisir(champ_au_dessus(champ_apres("Confirmation", exact=True)), MOT_DE_PASSE)
     saisir(champ_apres("Confirmation", exact=True), MOT_DE_PASSE)
+    # Aucun domaine, puis tous : le paquet doit bien contenir les trois questions.
+    amener("Aucun domaine").click()
+    time.sleep(1)
+    capture("12-aucun-domaine")
+    amener("Tous les domaines").click()
+    time.sleep(1)
     amener("Exporter le paquet n° 1").click()
     nommer("Paquet du mobile")
     trouver("Paquet n° 1 enregistré", 60)

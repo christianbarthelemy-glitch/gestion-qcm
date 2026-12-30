@@ -19,16 +19,29 @@ pub(crate) struct Chiffre {
     pub donnees: Vec<u8>,
 }
 
+/// Octets ajoutés par le chiffrement : l'étiquette d'authentification.
+pub(crate) const SURPLUS: usize = 16;
+
+pub(crate) fn nouveau_nonce() -> [u8; 12] {
+    Aes256Gcm::generate_nonce(&mut OsRng).into()
+}
+
 pub(crate) fn chiffrer(cle: &[u8; 32], aad: &[u8], clair: &[u8]) -> Chiffre {
+    chiffrer_avec_nonce(cle, nouveau_nonce(), aad, clair)
+}
+
+/// `nonce` vient de [`nouveau_nonce`] et ne sert qu'une fois.
+pub(crate) fn chiffrer_avec_nonce(
+    cle: &[u8; 32],
+    nonce: [u8; 12],
+    aad: &[u8],
+    clair: &[u8],
+) -> Chiffre {
     let algo = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(cle));
-    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
     let donnees = algo
-        .encrypt(&nonce, Payload { msg: clair, aad })
+        .encrypt(Nonce::from_slice(&nonce), Payload { msg: clair, aad })
         .expect("le chiffrement AES-GCM ne peut échouer qu'au-delà de 64 Go");
-    Chiffre {
-        nonce: nonce.into(),
-        donnees,
-    }
+    Chiffre { nonce, donnees }
 }
 
 /// Déchiffre et vérifie l'intégrité ; toute modification est refusée.

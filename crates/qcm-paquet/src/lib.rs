@@ -12,11 +12,22 @@
 //! modifié. Le contenu garde en clair ce qu'il faut pour tirer une série (domaines, niveau de
 //! chaque question, réglages). Chaque énoncé et chaque correction est chiffré séparément en
 //! AES-256-GCM. Un paquet « examen » ne contient aucune correction.
+//!
+//! Avec des sons ou des vidéos (format 4), la taille de l'enveloppe la précède et les médias,
+//! chiffrés chacun à part, la suivent :
+//!
+//! ```text
+//! "QCMP" | 4 | taille de l'enveloppe (u64) | enveloppe | média | média | …
+//! ```
+//!
+//! Le Candidat ne garde en mémoire que le début du fichier et lit chaque média à la demande.
+//! Un paquet sans média reste au format 3, que la version 0.7 du Candidat sait lire.
 
 mod crypto;
 mod resultats;
 
 use std::collections::BTreeSet;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::time::Duration;
 
 use rand::seq::SliceRandom;
@@ -27,14 +38,19 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use qcm_core::{
-    tirage, valider, CritereSerie, Domaine, ErreurTirage, FormatImage, Image, ModeCorrection,
-    PropositionCandidat, Question, QuestionCandidat, Reglages, TypeQuestion,
+    tirage, valider, CritereSerie, Domaine, ErreurTirage, FormatImage, FormatMedia, Image, Media,
+    ModeCorrection, PropositionCandidat, Question, QuestionCandidat, Reglages, TypeQuestion,
 };
 
 pub use resultats::{corriger, Copie, ReponseCopie, ResultatCorrige};
 
 const MAGIQUE: &[u8; 4] = b"QCMP";
+/// Format des paquets sans média.
 const FORMAT: u16 = 3;
+/// Format des paquets avec médias.
+const FORMAT_MEDIAS: u16 = 4;
+/// « QCMP », le numéro de format (un octet) et la taille de l'enveloppe.
+const PREAMBULE_MEDIAS: usize = 4 + 1 + 8;
 /// Longueur minimale d'un mot de passe de paquet.
 pub const MOT_DE_PASSE_MIN: usize = 8;
 
@@ -89,6 +105,14 @@ pub enum ErreurPaquet {
     CorrigeIncorrect,
     #[error("la question n° {id} n'est pas valide : {raison}")]
     QuestionInvalide { id: i64, raison: String },
+    #[error("le média n° {0} n'existe pas dans ce paquet")]
+    MediaInconnu(usize),
+    #[error("impossible de lire le média « {nom} » : {raison}")]
+    MediaIllisible { nom: String, raison: String },
+    #[error("impossible d'écrire le paquet : {0}")]
+    Ecriture(String),
+    #[error("impossible de lire le paquet : {0}")]
+    Lecture(String),
 }
 
 /// « Entraînement » : corrigé sur place. « Examen » : aucune correction dans le paquet.
@@ -157,6 +181,32 @@ struct Contenu {
     questions: Vec<QuestionChiffree>,
 }
 
+/// Où trouver un média chiffré, à partir de la fin de l'enveloppe. Rien ici ne dit à quelle
+/// question ou proposition il appartient : c'est écrit, chiffré, avec l'énoncé.
+#[derive(Serialize, Deserialize)]
+struct Bloc {
+    nonce: [u8; 12],
+    debut: u64,
+    longueur: u64,
+}
+
+/// Le contenu d'un paquet avec médias.
+#[derive(Serialize, Deserialize)]
+struct ContenuMedias {
+    contenu: Contenu,
+    blocs: Vec<Bloc>,
+}
+
+/// Un média d'une question. Son nom de fichier n'est pas transmis : il pourrait trahir la
+/// bonne réponse.
+#[derive(Serialize, Deserialize)]
+struct MediaClair {
+    /// `None` : il accompagne l'énoncé.
+    proposition: Option<i64>,
+    mime: String,
+    bloc: u32,
+}
+
 #[derive(Serialize, Deserialize)]
 struct ImageClaire {
     nom: String,
@@ -187,6 +237,7 @@ struct CorrectionClaire {
 
 const USAGE_ENONCES: &str = "qcm enonces v2";
 const USAGE_CORRECTIONS: &str = "qcm corrections v2";
+const USAGE_MEDIAS: &str = "qcm medias v2";
 const USAGE_TEMOIN: &str = "qcm temoin v2";
 const USAGE_SCEAU: &str = "qcm sceau v2";
 pub(crate) const USAGE_COPIES: &str = "qcm copies v2";
@@ -226,10 +277,24 @@ fn image_depuis(i: ImageClaire) -> Image {
 
 /// Empreinte SHA-256 d'un fichier, en hexadécimal.
 pub fn empreinte(octets: &[u8]) -> String {
-    Sha256::digest(octets)
-        .iter()
-        .map(|o| format!("{o:02x}"))
-        .collect()
+    let mut e = Empreinte::default();
+    e.ajouter(octets);
+    e.fin()
+}
+
+/// Empreinte calculée au fil de l'écriture d'un fichier.
+#[derive(Default)]
+pub struct Empreinte(Sha256);
+
+impl Empreinte {
+    pub fn ajouter(&mut self, octets: &[u8]) {
+        self.0.update(octets);
+    }
+
+    pub fn fin(self) -> String {
+        let octets = self.0.finalize();
+        octets.iter().map(|o| format!("{o:02x}")).collect()
+    }
 }
 
 // ------------------------------------------------------------------- export
@@ -286,16 +351,38 @@ pub struct Export {
     pub corrige: Corrige,
 }
 
-/// Fabrique un paquet chiffré par `mot_de_passe` à partir de questions lues dans la base.
-///
-/// Les propositions de chaque question sont mélangées et renumérotées : leur identifiant
-/// dans le paquet ne révèle rien de l'ordre de saisie.
+/// Fabrique un paquet en mémoire. Les médias doivent être fournis avec leur contenu.
 pub fn exporter(
     questions: &[Question],
     domaines: &[Domaine],
     options: &OptionsExport,
     mot_de_passe: &str,
 ) -> Result<Export, ErreurPaquet> {
+    let mut fichier = Vec::new();
+    let corrige = exporter_vers(
+        questions,
+        domaines,
+        options,
+        mot_de_passe,
+        &mut |m| m.donnees.clone().ok_or_else(|| "contenu absent".to_owned()),
+        &mut fichier,
+    )?;
+    Ok(Export { fichier, corrige })
+}
+
+/// Écrit dans `sortie` un paquet chiffré par `mot_de_passe`, à partir de questions lues dans la
+/// base. `lire_media` donne le contenu d'un média : ils sont lus et chiffrés un par un.
+///
+/// Les propositions de chaque question sont mélangées et renumérotées : leur identifiant
+/// dans le paquet ne révèle rien de l'ordre de saisie.
+pub fn exporter_vers(
+    questions: &[Question],
+    domaines: &[Domaine],
+    options: &OptionsExport,
+    mot_de_passe: &str,
+    lire_media: &mut dyn FnMut(&Media) -> Result<Vec<u8>, String>,
+    sortie: &mut dyn Write,
+) -> Result<Corrige, ErreurPaquet> {
     if questions.is_empty() {
         return Err(ErreurPaquet::Vide);
     }
@@ -310,6 +397,11 @@ pub fn exporter(
     let cle_enonces = crypto::deriver(maitre.as_ref(), &sel, USAGE_ENONCES);
     let cle_corrections = crypto::deriver(maitre.as_ref(), &sel, USAGE_CORRECTIONS);
     let mut rng = rand::rng();
+    let avec_medias = questions
+        .iter()
+        .any(|q| !q.medias.is_empty() || q.reponses.iter().any(|r| !r.medias.is_empty()));
+    let mut blocs: Vec<Bloc> = Vec::new();
+    let mut medias: Vec<&Media> = Vec::new();
 
     let utilises: BTreeSet<i64> = questions.iter().map(|q| q.domaine_id).collect();
     let mut chiffrees = Vec::with_capacity(questions.len());
@@ -354,8 +446,31 @@ pub fn exporter(
             images: q.images.iter().map(image_claire).collect(),
             propositions,
         };
-        let enonce =
+        let mut enonce =
             Zeroizing::new(postcard::to_stdvec(&enonce).expect("sérialisation en mémoire"));
+        if avec_medias {
+            let mut joints = Vec::new();
+            let propositions = ordre
+                .iter()
+                .enumerate()
+                .map(|(id, &i)| (Some(id as i64), &q.reponses[i].medias));
+            for (proposition, liste) in std::iter::once((None, &q.medias)).chain(propositions) {
+                for m in liste {
+                    joints.push(MediaClair {
+                        proposition,
+                        mime: m.format.mime().into(),
+                        bloc: blocs.len() as u32,
+                    });
+                    blocs.push(Bloc {
+                        nonce: crypto::nouveau_nonce(),
+                        debut: blocs.last().map_or(0, |b| b.debut + b.longueur),
+                        longueur: (m.taille + crypto::SURPLUS) as u64,
+                    });
+                    medias.push(m);
+                }
+            }
+            enonce.extend(postcard::to_stdvec(&joints).expect("sérialisation en mémoire"));
+        }
         let correction = (options.type_paquet == TypePaquet::Entrainement).then(|| {
             let clair = Zeroizing::new(
                 postcard::to_stdvec(&CorrectionClaire {
@@ -408,9 +523,16 @@ pub fn exporter(
             .collect(),
         questions: chiffrees,
     };
-    let contenu = postcard::to_stdvec(&contenu).expect("sérialisation en mémoire");
+    let nonces: Vec<[u8; 12]> = blocs.iter().map(|b| b.nonce).collect();
+    let (format, contenu) = if avec_medias {
+        let contenu = ContenuMedias { contenu, blocs };
+        (FORMAT_MEDIAS, postcard::to_stdvec(&contenu))
+    } else {
+        (FORMAT, postcard::to_stdvec(&contenu))
+    };
+    let contenu = contenu.expect("sérialisation en mémoire");
     let enveloppe = Enveloppe {
-        format: FORMAT,
+        format,
         sel,
         cout: crypto::COUT,
         temoin: crypto::chiffrer(
@@ -424,9 +546,32 @@ pub fn exporter(
         ),
         contenu,
     };
-    let mut fichier = MAGIQUE.to_vec();
-    fichier.extend(postcard::to_stdvec(&enveloppe).expect("sérialisation en mémoire"));
-    Ok(Export { fichier, corrige })
+    let enveloppe = postcard::to_stdvec(&enveloppe).expect("sérialisation en mémoire");
+    let mut ecrire = |octets: &[u8]| {
+        sortie
+            .write_all(octets)
+            .map_err(|e| ErreurPaquet::Ecriture(e.to_string()))
+    };
+    ecrire(MAGIQUE)?;
+    if avec_medias {
+        ecrire(&[FORMAT_MEDIAS as u8])?;
+        ecrire(&(enveloppe.len() as u64).to_le_bytes())?;
+    }
+    ecrire(&enveloppe)?;
+    let cle_medias = crypto::deriver(maitre.as_ref(), &sel, USAGE_MEDIAS);
+    for (index, (m, nonce)) in medias.into_iter().zip(nonces).enumerate() {
+        let illisible = |raison| ErreurPaquet::MediaIllisible {
+            nom: m.nom.clone(),
+            raison,
+        };
+        let clair = lire_media(m).map_err(illisible)?;
+        if clair.len() != m.taille {
+            return Err(illisible("son contenu a changé".into()));
+        }
+        let contexte = contexte(&id_paquet, index, "media");
+        ecrire(&crypto::chiffrer_avec_nonce(&cle_medias, nonce, &contexte, &clair).donnees)?;
+    }
+    Ok(corrige)
 }
 
 // ---------------------------------------------------------------- ouverture
@@ -441,10 +586,43 @@ fn lire_enveloppe(fichier: &[u8]) -> Result<Enveloppe, ErreurPaquet> {
     if format < FORMAT {
         return Err(ErreurPaquet::FormatAncien(format));
     }
-    if format > FORMAT {
+    if format > FORMAT_MEDIAS {
         return Err(ErreurPaquet::FormatInconnu(format));
     }
-    postcard::from_bytes(corps).map_err(|_| ErreurPaquet::Illisible)
+    let enveloppe = if format == FORMAT_MEDIAS {
+        taille_enveloppe(fichier)
+            .and_then(|t| fichier[PREAMBULE_MEDIAS..].get(..t))
+            .ok_or(ErreurPaquet::Illisible)?
+    } else {
+        corps
+    };
+    postcard::from_bytes(enveloppe).map_err(|_| ErreurPaquet::Illisible)
+}
+
+/// Taille de l'enveloppe annoncée au début d'un paquet avec médias.
+fn taille_enveloppe(debut: &[u8]) -> Option<usize> {
+    let taille = debut.get(PREAMBULE_MEDIAS - 8..PREAMBULE_MEDIAS)?;
+    usize::try_from(u64::from_le_bytes(taille.try_into().ok()?)).ok()
+}
+
+/// Lit le début d'un paquet, sans ses médias : de quoi l'ouvrir et tirer des séries.
+pub fn lire_tete(source: &mut impl Read) -> std::io::Result<Vec<u8>> {
+    let mut tete = Vec::new();
+    source
+        .take(PREAMBULE_MEDIAS as u64)
+        .read_to_end(&mut tete)?;
+    let avec_medias =
+        tete.starts_with(MAGIQUE) && tete.get(MAGIQUE.len()) == Some(&(FORMAT_MEDIAS as u8));
+    match taille_enveloppe(&tete).filter(|_| avec_medias) {
+        Some(taille) => source.take(taille as u64).read_to_end(&mut tete)?,
+        None => source.read_to_end(&mut tete)?,
+    };
+    Ok(tete)
+}
+
+/// Position des médias dans un paquet dont l'enveloppe a pu être lue.
+fn debut_blocs(fichier: &[u8]) -> u64 {
+    (PREAMBULE_MEDIAS + taille_enveloppe(fichier).unwrap_or_default()) as u64
 }
 
 /// Correction d'une question du paquet.
@@ -458,25 +636,35 @@ pub struct CorrectionPaquet {
 /// chaque énoncé et chaque correction l'est seulement quand on le demande.
 pub struct PaquetOuvert {
     contenu: Contenu,
+    /// `None` : paquet sans média.
+    blocs: Option<Vec<Bloc>>,
+    /// Position des médias dans le fichier.
+    debut_blocs: u64,
+    cle_medias: Zeroizing<[u8; 32]>,
     cle: CleSecrete,
     cle_enonces: Zeroizing<[u8; 32]>,
     cle_corrections: Zeroizing<[u8; 32]>,
 }
 
 impl PaquetOuvert {
-    /// Ouvre un paquet avec son mot de passe.
+    /// Ouvre un paquet avec son mot de passe. Le début du fichier suffit (voir [`lire_tete`]) ;
+    /// les médias se vérifient à part avec [`PaquetOuvert::verifier_medias`].
     pub fn ouvrir(fichier: &[u8], mot_de_passe: &str) -> Result<Self, ErreurPaquet> {
         let enveloppe = lire_enveloppe(fichier)?;
         let maitre = crypto::cle_du_mot_de_passe(mot_de_passe, &enveloppe.sel, enveloppe.cout)?;
-        Self::avec_maitre(enveloppe, CleSecrete(maitre))
+        Self::avec_maitre(enveloppe, debut_blocs(fichier), CleSecrete(maitre))
     }
 
     /// Rouvre un paquet avec la clé retenue lors d'une première ouverture.
     pub fn ouvrir_avec_cle(fichier: &[u8], cle: &CleSecrete) -> Result<Self, ErreurPaquet> {
-        Self::avec_maitre(lire_enveloppe(fichier)?, cle.clone())
+        Self::avec_maitre(lire_enveloppe(fichier)?, debut_blocs(fichier), cle.clone())
     }
 
-    fn avec_maitre(enveloppe: Enveloppe, cle: CleSecrete) -> Result<Self, ErreurPaquet> {
+    fn avec_maitre(
+        enveloppe: Enveloppe,
+        debut_blocs: u64,
+        cle: CleSecrete,
+    ) -> Result<Self, ErreurPaquet> {
         let sel = enveloppe.sel;
         let maitre = cle.octets();
         crypto::dechiffrer(
@@ -492,10 +680,21 @@ impl PaquetOuvert {
         ) {
             return Err(ErreurPaquet::Altere);
         }
-        let contenu: Contenu =
-            postcard::from_bytes(&enveloppe.contenu).map_err(|_| ErreurPaquet::Illisible)?;
+        let illisible = |_| ErreurPaquet::Illisible;
+        let (contenu, blocs) = if enveloppe.format == FORMAT_MEDIAS {
+            let c: ContenuMedias = postcard::from_bytes(&enveloppe.contenu).map_err(illisible)?;
+            (c.contenu, Some(c.blocs))
+        } else {
+            (
+                postcard::from_bytes(&enveloppe.contenu).map_err(illisible)?,
+                None,
+            )
+        };
         Ok(PaquetOuvert {
             contenu,
+            blocs,
+            debut_blocs,
+            cle_medias: crypto::deriver(maitre, &sel, USAGE_MEDIAS),
             cle_enonces: crypto::deriver(maitre, &sel, USAGE_ENONCES),
             cle_corrections: crypto::deriver(maitre, &sel, USAGE_CORRECTIONS),
             cle,
@@ -643,8 +842,21 @@ impl PaquetOuvert {
             &contexte(&self.contenu.id_paquet, rang, "enonce"),
             &bloc.enonce,
         )?;
-        let e: EnonceClair = postcard::from_bytes(&clair).map_err(|_| ErreurPaquet::Illisible)?;
+        let illisible = |_| ErreurPaquet::Illisible;
+        let (e, suite): (EnonceClair, _) = postcard::take_from_bytes(&clair).map_err(illisible)?;
+        let joints: Vec<MediaClair> = match &self.blocs {
+            Some(_) => postcard::from_bytes(suite).map_err(illisible)?,
+            None => Vec::new(),
+        };
+        let medias = |proposition: Option<i64>| -> Result<Vec<Media>, ErreurPaquet> {
+            joints
+                .iter()
+                .filter(|m| m.proposition == proposition)
+                .map(|m| self.media_depuis(m))
+                .collect()
+        };
         Ok(QuestionCandidat {
+            medias: medias(None)?,
             enonce: e.enonce,
             type_question: if e.multiple {
                 TypeQuestion::Multiple
@@ -655,13 +867,71 @@ impl PaquetOuvert {
             propositions: e
                 .propositions
                 .into_iter()
-                .map(|p| PropositionCandidat {
-                    id: p.id,
-                    texte: p.texte,
-                    images: p.images.into_iter().map(image_depuis).collect(),
+                .map(|p| {
+                    Ok(PropositionCandidat {
+                        medias: medias(Some(p.id))?,
+                        id: p.id,
+                        texte: p.texte,
+                        images: p.images.into_iter().map(image_depuis).collect(),
+                    })
                 })
-                .collect(),
+                .collect::<Result<_, ErreurPaquet>>()?,
         })
+    }
+
+    /// Description d'un média ; son identifiant est son rang, à donner à [`Self::media`].
+    fn media_depuis(&self, m: &MediaClair) -> Result<Media, ErreurPaquet> {
+        let bloc = self.bloc_media(m.bloc as usize)?;
+        Ok(Media {
+            id: Some(i64::from(m.bloc)),
+            nom: String::new(),
+            format: FormatMedia::depuis_mime(&m.mime).ok_or(ErreurPaquet::Illisible)?,
+            taille: (bloc.longueur as usize).saturating_sub(crypto::SURPLUS),
+            donnees: None,
+        })
+    }
+
+    fn bloc_media(&self, rang: usize) -> Result<&Bloc, ErreurPaquet> {
+        self.blocs
+            .as_ref()
+            .and_then(|b| b.get(rang))
+            .ok_or(ErreurPaquet::MediaInconnu(rang + 1))
+    }
+
+    /// Lit et déchiffre un média dans le fichier du paquet.
+    pub fn media(
+        &self,
+        rang: usize,
+        fichier: &mut (impl Read + Seek),
+    ) -> Result<Zeroizing<Vec<u8>>, ErreurPaquet> {
+        let bloc = self.bloc_media(rang)?;
+        let mut donnees = Vec::new();
+        fichier
+            .seek(SeekFrom::Start(self.debut_blocs + bloc.debut))
+            .and_then(|_| fichier.take(bloc.longueur).read_to_end(&mut donnees))
+            .map_err(|e| ErreurPaquet::Lecture(e.to_string()))?;
+        crypto::dechiffrer(
+            &self.cle_medias,
+            &contexte(&self.contenu.id_paquet, rang, "media"),
+            &crypto::Chiffre {
+                nonce: bloc.nonce,
+                donnees,
+            },
+        )
+    }
+
+    /// Vérifie que tous les médias sont là et intacts. L'enveloppe, elle, est déjà vérifiée à
+    /// l'ouverture.
+    pub fn verifier_medias(&self, fichier: &[u8]) -> Result<(), ErreurPaquet> {
+        let Some(blocs) = &self.blocs else {
+            return Ok(());
+        };
+        let fin = blocs.last().map_or(0, |b| b.debut + b.longueur);
+        if fichier.len() as u64 != self.debut_blocs + fin {
+            return Err(ErreurPaquet::Altere);
+        }
+        let mut source = std::io::Cursor::new(fichier);
+        (0..blocs.len()).try_for_each(|rang| self.media(rang, &mut source).map(drop))
     }
 
     /// Déchiffre la correction d'une question ; `None` pour un paquet « examen ».

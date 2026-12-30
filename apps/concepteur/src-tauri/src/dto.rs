@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 
 pub use qcm_interface::*;
 
-use qcm_core::{Domaine, FiltreQuestions, Image, LigneBilan, Question, Reponse, ResumeQuestion};
+use qcm_core::{
+    Domaine, FiltreQuestions, Image, LigneBilan, Media, Question, Reponse, ResumeQuestion,
+};
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct DomaineDto {
@@ -40,6 +42,7 @@ pub struct ReponseDto {
     pub texte: String,
     pub correcte: bool,
     pub images: Vec<ImageDto>,
+    pub medias: Vec<MediaDto>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -53,6 +56,7 @@ pub struct QuestionDto {
     pub active: bool,
     pub reponses: Vec<ReponseDto>,
     pub images: Vec<ImageDto>,
+    pub medias: Vec<MediaDto>,
 }
 
 impl From<Question> for QuestionDto {
@@ -73,9 +77,11 @@ impl From<Question> for QuestionDto {
                     texte: r.texte,
                     correcte: r.correcte,
                     images: r.images.into_iter().map(Into::into).collect(),
+                    medias: r.medias.into_iter().map(Into::into).collect(),
                 })
                 .collect(),
             images: q.images.into_iter().map(Into::into).collect(),
+            medias: q.medias.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -87,6 +93,9 @@ impl TryFrom<QuestionDto> for Question {
         let images = |liste: Vec<ImageDto>| -> Result<Vec<Image>, ErreurApi> {
             liste.into_iter().map(Image::try_from).collect()
         };
+        let medias = |liste: Vec<MediaDto>| -> Result<Vec<Media>, ErreurApi> {
+            liste.into_iter().map(Media::try_from).collect()
+        };
         let reponses = q
             .reponses
             .into_iter()
@@ -96,6 +105,7 @@ impl TryFrom<QuestionDto> for Question {
                     texte: r.texte,
                     correcte: r.correcte,
                     images: images(r.images)?,
+                    medias: medias(r.medias)?,
                 })
             })
             .collect::<Result<_, ErreurApi>>()?;
@@ -113,6 +123,7 @@ impl TryFrom<QuestionDto> for Question {
             active: q.active,
             reponses,
             images: images(q.images)?,
+            medias: medias(q.medias)?,
         })
     }
 }
@@ -130,6 +141,7 @@ pub struct ResumeDto {
     pub modifie_le: String,
     pub nb_reponses: usize,
     pub nb_images: usize,
+    pub nb_medias: usize,
     /// Nom du fichier de la base qui contient la question.
     pub base: String,
     /// Numéro de cette base.
@@ -151,6 +163,7 @@ impl From<ResumeQuestion> for ResumeDto {
             modifie_le: r.modifie_le,
             nb_reponses: r.nb_reponses,
             nb_images: r.nb_images,
+            nb_medias: r.nb_medias,
             base: String::new(),
             base_uid: 0,
             propositions: Vec::new(),
@@ -216,6 +229,7 @@ mod tests {
             active: true,
             reponses: vec![],
             images: vec![],
+            medias: vec![],
         };
         assert_eq!(Question::try_from(dto).unwrap().explication, None);
     }

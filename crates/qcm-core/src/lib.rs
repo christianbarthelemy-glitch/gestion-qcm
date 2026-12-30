@@ -1,6 +1,7 @@
 //! Cœur commun aux logiciels Concepteur et Candidat.
 //!
 //! - [`modele`] : domaines, questions, réponses et images ;
+//! - [`media`] : sons et vidéos ;
 //! - [`validation`] : règles de cohérence d'une question ;
 //! - [`base`] : la base SQLite du Concepteur ;
 //! - [`fusion`] : copier, fusionner et diviser des bases ;
@@ -10,6 +11,7 @@
 
 pub mod base;
 pub mod fusion;
+pub mod media;
 pub mod modele;
 pub mod passation;
 pub mod score;
@@ -18,6 +20,7 @@ pub mod validation;
 
 pub use base::{Base, FiltreQuestions, LigneBilan, LigneExport, NouvelExport, ResumeQuestion};
 pub use fusion::{fusionner, BaseProduite, QuestionSignalee, RapportFusion, Selection};
+pub use media::{avertissement, FormatMedia, Media};
 pub use modele::{Domaine, FormatImage, Image, Question, Reponse, TypeQuestion};
 pub use passation::{
     Bilan, Correction, ErreurPassation, ModeCorrection, Passation, PropositionCandidat,
@@ -25,7 +28,7 @@ pub use passation::{
 };
 pub use score::Score;
 pub use tirage::{tirer, CritereSerie, ErreurTirage};
-pub use validation::{valider, ErreurValidation};
+pub use validation::{valider, valider_media, ErreurValidation, TAILLE_MEDIA_MAX};
 
 /// Toutes les erreurs que peut renvoyer le cœur.
 #[derive(Debug, thiserror::Error)]

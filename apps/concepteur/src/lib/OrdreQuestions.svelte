@@ -58,9 +58,9 @@
     >
       <span class="poignee" aria-hidden="true">⠿</span>
       <span class="numero">{i + 1}.</span>
-      <span class="enonce">{q.enonce || "(énoncé en image)"}</span>
+      <span class="enonce">{q.enonce || "(énoncé sans texte)"}</span>
       <span class="infos discret">
-        niv. {q.niveau} · {q.type_question === "unique" ? "unique" : "multiples"}{#if plusieursBases}{" · "}{q.base.replace(/\.db$/i, "")}{/if}
+        niv. {q.niveau} · {q.type_question === "unique" ? "unique" : "multiples"}{#if plusieursBases}{" · "}{q.base.replace(/\.db$/i, "")}{/if}{#if q.medias}{" · "}<strong title="Le PDF le signale sans le contenir : passez-le vous-même pendant l'épreuve.">son ou vidéo à passer</strong>{/if}
       </span>
       <span class="actions">
         <button title="Monter" aria-label="Monter" disabled={i === 0} onclick={() => deplacer(i, i - 1)}>↑</button>

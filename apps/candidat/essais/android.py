@@ -166,6 +166,13 @@ def repondre():
             toucher("Suivante")
 
 
+def part_coloree():
+    """Part de l'écran en couleurs vives : la mire en est pleine, l'application n'en a presque pas."""
+    image = d.screenshot().convert("RGB").resize((200, 200))
+    vifs = sum(max(p) > 200 and min(p) < 60 for p in image.getdata())
+    return vifs / 40000
+
+
 def essai():
     # 1. Accueil, mauvais puis bon mot de passe.
     d.app_start(APPLI)
@@ -233,6 +240,29 @@ def essai():
     print("Correction :", resultat)
     assert resultat == "Dupont Léa : 2 / 2", resultat
 
+    # 5. Vidéo et son : lecture, pause, avance, arrêt.
+    installer("Installer un autre paquet", "medias.qcmp", MOT_DE_PASSE)
+    trouver("Paquet n° 1 installé", 30)
+    toucher("S'entraîner")
+    toucher("Commencer")
+    trouver("Une mire")
+    assert part_coloree() < 0.02, "la vidéo ne doit pas encore s'afficher"
+    toucher("Lire : Vidéo")
+    time.sleep(4)
+    capture("12-video")
+    assert part_coloree() > 0.03, "la vidéo ne s'affiche pas"
+    toucher("Avancer de 10 secondes")
+    toucher("Mettre en pause : Vidéo")
+    capture("13-video-avancee")
+    toucher("Lire : Son de la proposition")
+    time.sleep(2)
+    toucher("Mettre en pause : Son de la proposition")
+    capture("14-son")
+    assert absent("ne sait pas lire"), "le son ou la vidéo ne se lit pas"
+    toucher("Une mire")
+    toucher("Remettre la série")
+    trouver("1 / 1")
+
     permissions = adb("shell", "dumpsys", "package", APPLI)
     assert "android.permission.INTERNET" not in permissions
 
@@ -243,7 +273,7 @@ adb("install", APK)
 # La mémoire partagée n'est montée que quelques secondes après le démarrage de l'appareil.
 adb("shell", "for i in $(seq 60); do [ -d /sdcard/Download ] && break; sleep 1; done")
 adb("shell", "rm -rf '/sdcard/Documents/Copies QCM'")
-for paquet in ("entrainement", "examen"):
+for paquet in ("entrainement", "examen", "medias"):
     adb("push", f"/tmp/essai/{paquet}.qcmp", "/sdcard/Download/")
 adb("shell", "svc wifi disable; svc data disable")
 # Pas d'alerte « … isn't responding » par-dessus l'application : le réglage n'est relu qu'à un

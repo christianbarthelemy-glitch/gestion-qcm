@@ -177,5 +177,29 @@ final class EssaiCandidat: XCTestCase {
         toucher("Mes résultats")
         trouver("copie remise")
         capture("10-historique")
+
+        // 4. Vidéo et son : lecture, avance, pause, arrêt.
+        choisir("medias", bouton: "Installer un autre paquet")
+        valider(motDePasse)
+        trouver("Paquet n° 1 installé", delai: 30)
+        toucher("S'entraîner")
+        toucher("Commencer")
+        trouver("Une mire")
+        toucher("Lire : Vidéo")
+        trouver("/ 0:20")
+        capture("11-video")
+        toucher("Avancer de 10 secondes")
+        toucher("Mettre en pause : Vidéo")
+        // Dix secondes d'avance et au moins une de lecture.
+        XCTAssert(element("0:1").exists, "la vidéo n'a pas avancé")
+        capture("12-video-avancee")
+        toucher("Lire : Son de la proposition")
+        Thread.sleep(forTimeInterval: 2)
+        toucher("Mettre en pause : Son de la proposition")
+        capture("13-son")
+        XCTAssertFalse(element("ne sait pas lire").exists, "le son ou la vidéo ne se lit pas")
+        toucher("Une mire", .staticText)
+        toucher("Remettre la série")
+        trouver("1 / 1")
     }
 }

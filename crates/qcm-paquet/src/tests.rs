@@ -424,3 +424,97 @@ fn le_type_impose_par_le_concepteur_l_emporte() {
     );
     assert_eq!(paquet.disponibles(1, 1, 3, None).len(), 4);
 }
+
+fn questions_avec_medias() -> Vec<Question> {
+    let son = |nom: &str, contenu: &str| {
+        let contenu = format!("ID3{contenu}").into_bytes();
+        Media::nouveau(nom, FormatMedia::Mp3, contenu)
+    };
+    let mut qs = questions();
+    qs[1].medias.push(son("dialogue.mp3", "dialogue"));
+    qs[1].reponses[0]
+        .medias
+        .push(son("la-bonne.mp3", "son de bonne 1"));
+    qs[1].reponses[1]
+        .medias
+        .push(son("piege.mp3", "son de fausse"));
+    qs
+}
+
+#[test]
+fn les_medias_suivent_leur_question_et_leur_proposition() {
+    let export = exporter(
+        &questions_avec_medias(),
+        &domaines(),
+        &options(TypePaquet::Entrainement),
+        MDP,
+    )
+    .unwrap();
+    let fichier = export.fichier;
+    // Le début du fichier suffit pour ouvrir le paquet, sans lire les médias.
+    let mut source = std::io::Cursor::new(&fichier);
+    let tete = lire_tete(&mut source).unwrap();
+    assert_eq!(tete.len(), fichier.len() - (3 * 3 + 8 + 14 + 13 + 3 * 16));
+    let paquet = PaquetOuvert::ouvrir(&tete, MDP).unwrap();
+    paquet.verifier_medias(&fichier).unwrap();
+
+    assert!(paquet.question(0).unwrap().medias.is_empty());
+    assert_eq!(paquet.question(0).unwrap().images[0].donnees, PNG);
+    let q = paquet.question(1).unwrap();
+    assert_eq!((q.medias[0].taille, q.medias[0].nom.as_str()), (11, ""));
+    let mut contenu = |m: &Media| {
+        let rang = m.id.unwrap() as usize;
+        String::from_utf8(paquet.media(rang, &mut source).unwrap().to_vec()).unwrap()
+    };
+    assert_eq!(contenu(&q.medias[0]), "ID3dialogue");
+    for p in &q.propositions {
+        match p.texte.as_str() {
+            "bonne 2" => assert!(p.medias.is_empty()),
+            texte => assert_eq!(contenu(&p.medias[0]), format!("ID3son de {texte}")),
+        }
+    }
+    assert_eq!(
+        paquet.media(3, &mut source).err(),
+        Some(ErreurPaquet::MediaInconnu(4))
+    );
+    for motif in ["dialogue", "la-bonne", "piege", "audio/"] {
+        assert!(!fichier.windows(motif.len()).any(|w| w == motif.as_bytes()));
+    }
+}
+
+#[test]
+fn un_media_modifie_deplace_ou_coupe_est_refuse() {
+    let fichier = exporter(
+        &questions_avec_medias(),
+        &domaines(),
+        &options(TypePaquet::Examen),
+        MDP,
+    )
+    .unwrap()
+    .fichier;
+    let verifier = |f: &[u8]| PaquetOuvert::ouvrir(f, MDP).and_then(|p| p.verifier_medias(f));
+    assert_eq!(verifier(&fichier), Ok(()));
+    let n = fichier.len();
+    for position in [5, 20, n / 2, n - 60, n - 1] {
+        let mut altere = fichier.clone();
+        altere[position] ^= 1;
+        assert!(verifier(&altere).is_err(), "octet {position} modifié");
+    }
+    assert!(verifier(&fichier[..n - 1]).is_err());
+    assert!(verifier(&[&fichier[..], b"x"].concat()).is_err());
+    assert!(verifier(&fichier[..10]).is_err());
+}
+
+#[test]
+fn sans_media_le_paquet_reste_lisible_par_la_version_0_7() {
+    let fichier = exporter(&questions(), &domaines(), &options(TypePaquet::Examen), MDP)
+        .unwrap()
+        .fichier;
+    assert_eq!(fichier[4], 3);
+    let tete = lire_tete(&mut std::io::Cursor::new(&fichier)).unwrap();
+    assert_eq!(tete, fichier);
+    PaquetOuvert::ouvrir(&fichier, MDP)
+        .unwrap()
+        .verifier_medias(&fichier)
+        .unwrap();
+}

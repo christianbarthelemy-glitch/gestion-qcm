@@ -1,6 +1,7 @@
 <script lang="ts">
   import Texte from "./Texte.svelte";
   // Résultat d'une série : score, puis juste ou faux par question (et corrigé si autorisé).
+  import Lecteur from "./Lecteur.svelte";
   import { urlImage, type BilanSerie, type Serie } from "./api";
 
   let {
@@ -34,15 +35,17 @@
       <li class={ligne.correction.juste ? "juste" : "faux"}>
         <div class="entete">
           <span class="etat">{ligne.correction.juste ? "Juste" : ligne.choix ? "Faux" : "Sans réponse"}</span>
-          <span class="enonce">{#if serie.questions[i].enonce}<Texte texte={serie.questions[i].enonce} />{:else}(énoncé en image){/if}</span>
+          <span class="enonce">{#if serie.questions[i].enonce}<Texte texte={serie.questions[i].enonce} />{:else}(énoncé sans texte){/if}</span>
         </div>
         {#if ligne.correction.bonnes_reponses}
+          {#each serie.questions[i].medias as media (media.id)}<div class="media"><Lecteur {media} /></div>{/each}
           <ul>
             {#each serie.questions[i].propositions as p, j}
               <li class={{ bonne: estBonne(ligne, p.id), cochee: estCochee(ligne, p.id) }}>
                 <span class="lettre">{lettre(j)}</span>
                 {#if p.texte}<Texte texte={p.texte} classe="proposition" />{/if}
                 {#each p.images as image}<img src={urlImage(image)} alt={image.nom} />{/each}
+                {#each p.medias as media (media.id)}<Lecteur {media} libelle={`Média de la proposition ${lettre(j)}`} />{/each}
                 {#if estBonne(ligne, p.id)}<span class="badge">bonne réponse</span>{/if}
                 {#if estCochee(ligne, p.id)}<span class="badge">votre choix</span>{/if}
               </li>
@@ -163,6 +166,9 @@
   .lettre {
     font-weight: 600;
   }
+  .media {
+    margin: 8px 0 0 122px;
+  }
   .explication {
     margin: 8px 0 0 122px;
     color: var(--texte);
@@ -192,7 +198,8 @@
     ul img {
       max-width: 100%;
     }
-    .explication {
+    .explication,
+    .media {
       margin-left: 0;
     }
   }
