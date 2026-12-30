@@ -40,6 +40,7 @@ export interface LigneHistorique {
 export const candidat = {
   ...deroulement,
   info: () => invoke<Info>("info"),
+  garderFichier: (chemin: string) => invoke<string>("garder_fichier", { chemin }),
   installer: (chemin: string, motDePasse: string) =>
     invoke<Info>("installer_paquet", { chemin, motDePasse }),
   disponibles: (domaineId: number, niveauMin: number, niveauMax: number, typeQuestion: ChoixType) =>

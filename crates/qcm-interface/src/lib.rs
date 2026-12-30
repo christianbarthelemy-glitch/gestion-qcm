@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 use qcm_core::{
-    Bilan, Correction, CritereSerie, FormatImage, Image, ModeCorrection, QuestionCandidat,
-    Reglages, TypeQuestion,
+    Bilan, Correction, CritereSerie, FormatImage, FormatMedia, Image, Media, ModeCorrection,
+    QuestionCandidat, Reglages, TypeQuestion,
 };
 
 /// Erreur renvoyée à l'interface : un message principal et, pour une question invalide,
@@ -85,6 +85,47 @@ impl TryFrom<ImageDto> for Image {
             nom: i.nom,
             format,
             donnees,
+        })
+    }
+}
+
+/// Un son ou une vidéo, sans son contenu : l'interface le demande à part (`lire_media`), au
+/// moment de le jouer.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MediaDto {
+    /// Négatif : fichier choisi dans l'éditeur, pas encore enregistré.
+    pub id: i64,
+    pub nom: String,
+    pub mime: String,
+    pub taille: usize,
+    /// Appareils sur lesquels ce fichier risque de ne pas se lire.
+    #[serde(default)]
+    pub avertissement: Option<String>,
+}
+
+impl From<Media> for MediaDto {
+    fn from(m: Media) -> Self {
+        MediaDto {
+            id: m.id.unwrap_or_default(),
+            nom: m.nom,
+            mime: m.format.mime().into(),
+            taille: m.taille,
+            avertissement: None,
+        }
+    }
+}
+
+impl TryFrom<MediaDto> for Media {
+    type Error = ErreurApi;
+
+    fn try_from(m: MediaDto) -> Result<Self, ErreurApi> {
+        Ok(Media {
+            id: Some(m.id),
+            format: FormatMedia::depuis_mime(&m.mime)
+                .ok_or_else(|| ErreurApi::simple(format!("Le média « {} » est inconnu.", m.nom)))?,
+            nom: m.nom,
+            taille: m.taille,
+            donnees: None,
         })
     }
 }
@@ -186,6 +227,7 @@ pub struct PropositionDto {
     pub id: i64,
     pub texte: String,
     pub images: Vec<ImageDto>,
+    pub medias: Vec<MediaDto>,
 }
 
 #[derive(Debug, Serialize)]
@@ -193,6 +235,7 @@ pub struct QuestionCandidatDto {
     pub enonce: String,
     pub type_question: TypeDto,
     pub images: Vec<ImageDto>,
+    pub medias: Vec<MediaDto>,
     pub propositions: Vec<PropositionDto>,
 }
 
@@ -202,6 +245,7 @@ impl From<QuestionCandidat> for QuestionCandidatDto {
             enonce: q.enonce,
             type_question: q.type_question.into(),
             images: q.images.into_iter().map(Into::into).collect(),
+            medias: q.medias.into_iter().map(Into::into).collect(),
             propositions: q
                 .propositions
                 .into_iter()
@@ -209,6 +253,7 @@ impl From<QuestionCandidat> for QuestionCandidatDto {
                     id: p.id,
                     texte: p.texte,
                     images: p.images.into_iter().map(Into::into).collect(),
+                    medias: p.medias.into_iter().map(Into::into).collect(),
                 })
                 .collect(),
         }

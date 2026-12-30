@@ -1,7 +1,7 @@
 // Appels au cœur Rust. Chaque fonction correspond à une commande de src-tauri/src/lib.rs.
 import { invoke } from "@tauri-apps/api/core";
 import { deroulement, type ChoixType, type Critere, type Reglages, type Serie } from "@qcm/commun/api";
-import type { ImageQcm, TypeQuestion } from "@qcm/commun/api";
+import type { ImageQcm, MediaQcm, TypeQuestion } from "@qcm/commun/api";
 
 export * from "@qcm/commun/api";
 
@@ -26,6 +26,7 @@ export interface ReponseQcm {
   texte: string;
   correcte: boolean;
   images: ImageQcm[];
+  medias: MediaQcm[];
 }
 
 export interface Question {
@@ -38,6 +39,7 @@ export interface Question {
   active: boolean;
   reponses: ReponseQcm[];
   images: ImageQcm[];
+  medias: MediaQcm[];
 }
 
 export interface Resume {
@@ -52,6 +54,7 @@ export interface Resume {
   modifie_le: string;
   nb_reponses: number;
   nb_images: number;
+  nb_medias: number;
   /** Fichier de la base qui contient la question. */
   base: string;
   /** Numéro de cette base. */
@@ -98,6 +101,12 @@ export const api = {
   bilan: () => invoke<LigneBilan[]>("bilan"),
 };
 
+/** Fichiers choisis pour une question ; ils attendent dans le cœur qu'elle soit enregistrée. */
+export const medias = {
+  importer: (chemins: string[]) => invoke<{ medias: MediaQcm[]; erreurs: string[] }>("importer_medias", { chemins }),
+  oublier: () => invoke<void>("oublier_medias"),
+};
+
 // ---------------------------------------------------------------- passation
 
 export const passation = {
@@ -123,8 +132,8 @@ export interface DemandeExport {
   chemin: string;
   type_paquet: TypePaquet;
   titre: string;
-  /** Domaines à inclure ; vide : tous. */
-  domaines: number[];
+  /** Identifiants des questions choisies. */
+  questions: number[];
   reglages: Reglages;
   /** Type de questions imposé dans chaque série ; `null` : au choix du candidat. */
   type_questions: ChoixType;
@@ -207,6 +216,8 @@ export interface QuestionTiree {
   niveau: number;
   type_question: TypeQuestion;
   base: string;
+  /** La question a un son ou une vidéo, que le PDF ne contiendra pas. */
+  medias: boolean;
 }
 
 export const pdf = {

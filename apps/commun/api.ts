@@ -23,6 +23,19 @@ export interface ImageQcm {
   base64: string;
 }
 
+/** Un son ou une vidéo, sans son contenu : `lireMedia` le demande au moment de le jouer. */
+export interface MediaQcm {
+  /** Négatif : fichier choisi dans l'éditeur, pas encore enregistré. */
+  id: number;
+  nom: string;
+  mime: string;
+  taille: number;
+  avertissement: string | null;
+}
+
+/** Contenu d'un média. Les deux logiciels exposent la commande `lire_media`. */
+export const lireMedia = async (id: number) => new Uint8Array(await invoke<ArrayBuffer>("lire_media", { id }));
+
 /** Erreur renvoyée par le cœur : un message et, pour une question invalide, le détail. */
 export interface ErreurApi {
   message: string;
@@ -54,6 +67,7 @@ export interface Proposition {
   id: number;
   texte: string;
   images: ImageQcm[];
+  medias: MediaQcm[];
 }
 
 /** Question telle que la voit le candidat : sans l'indication des bonnes réponses. */
@@ -61,6 +75,7 @@ export interface QuestionCandidat {
   enonce: string;
   type_question: TypeQuestion;
   images: ImageQcm[];
+  medias: MediaQcm[];
   propositions: Proposition[];
 }
 

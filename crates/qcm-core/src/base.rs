@@ -7,13 +7,14 @@ use rand::seq::SliceRandom;
 use rand::Rng;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
-use crate::modele::{Domaine, FormatImage, Image, Question, Reponse, TypeQuestion};
+use crate::media::{FormatMedia, Media};
+use crate::modele::{signature, Domaine, FormatImage, Image, Question, Reponse, TypeQuestion};
 use crate::tirage::{tirer, CritereSerie};
 use crate::validation::{valider, ErreurValidation};
 use crate::{Erreur, Resultat};
 
 /// Version du schéma écrite dans `PRAGMA user_version`.
-const VERSION_SCHEMA: i64 = 2;
+const VERSION_SCHEMA: i64 = 3;
 
 const SCHEMA_V1: &str = r#"
 CREATE TABLE domaine (
@@ -82,6 +83,22 @@ ALTER TABLE export ADD COLUMN corrige BLOB;
 CREATE UNIQUE INDEX export_id_paquet ON export (id_paquet);
 "#;
 
+/// Version 3 : sons et vidéos, rattachés comme les images à une question ou à une proposition.
+const SCHEMA_V3: &str = r#"
+CREATE TABLE media (
+    id          INTEGER PRIMARY KEY,
+    question_id INTEGER REFERENCES question(id) ON DELETE CASCADE,
+    reponse_id  INTEGER REFERENCES reponse(id) ON DELETE CASCADE,
+    ordre       INTEGER NOT NULL,
+    nom         TEXT NOT NULL,
+    mime        TEXT NOT NULL,
+    donnees     BLOB NOT NULL,
+    CHECK ((question_id IS NULL) <> (reponse_id IS NULL))
+);
+CREATE INDEX media_question ON media (question_id);
+CREATE INDEX media_reponse ON media (reponse_id);
+"#;
+
 /// Paramètre qui retient le plus grand identifiant de question déjà supprimé. Un identifiant
 /// n'est jamais réattribué : un sujet PDF déjà imprimé ne peut pas être corrigé avec une
 /// autre question que la sienne.
@@ -147,6 +164,7 @@ pub struct ResumeQuestion {
     pub modifie_le: String,
     pub nb_reponses: usize,
     pub nb_images: usize,
+    pub nb_medias: usize,
 }
 
 pub struct Base {
@@ -185,6 +203,11 @@ impl Base {
         if version < 2 {
             conn.execute_batch(&format!(
                 "BEGIN; {SCHEMA_V2} PRAGMA user_version = 2; COMMIT;"
+            ))?;
+        }
+        if version < 3 {
+            conn.execute_batch(&format!(
+                "BEGIN; {SCHEMA_V3} PRAGMA user_version = 3; COMMIT;"
             ))?;
         }
         Ok(Base { conn })
@@ -359,6 +382,27 @@ impl Base {
                 id,
             });
         }
+        // Les médias déjà enregistrés ne sont ni relus ni réécrits : ils sont d'abord rattachés à
+        // la question, le temps de remplacer ses réponses, puis à leur place par `inserer_contenu`.
+        tx.execute(
+            "UPDATE media SET question_id = ?1, reponse_id = NULL
+             WHERE reponse_id IN (SELECT id FROM reponse WHERE question_id = ?1)",
+            [id],
+        )?;
+        let gardes: Vec<i64> = question
+            .medias
+            .iter()
+            .chain(question.reponses.iter().flat_map(|r| &r.medias))
+            .filter(|m| m.donnees.is_none())
+            .filter_map(|m| m.id)
+            .collect();
+        let presents = tx
+            .prepare("SELECT id FROM media WHERE question_id = ?1")?
+            .query_map([id], |r| r.get(0))?
+            .collect::<Result<Vec<i64>, _>>()?;
+        for media in presents.iter().filter(|m| !gardes.contains(m)) {
+            tx.execute("DELETE FROM media WHERE id = ?1", [media])?;
+        }
         // Les images des réponses partent avec les réponses (ON DELETE CASCADE).
         tx.execute("DELETE FROM reponse WHERE question_id = ?1", [id])?;
         tx.execute("DELETE FROM image WHERE question_id = ?1", [id])?;
@@ -465,6 +509,7 @@ impl Base {
                         active: r.get(6)?,
                         reponses: Vec::new(),
                         images: Vec::new(),
+                        medias: Vec::new(),
                     })
                 },
             )
@@ -475,6 +520,7 @@ impl Base {
             })?;
 
         question.images = self.images("question_id", id)?;
+        question.medias = self.medias("question_id", id)?;
         let mut req = self.conn.prepare(
             "SELECT id, texte, correcte FROM reponse WHERE question_id = ?1 ORDER BY ordre",
         )?;
@@ -485,11 +531,13 @@ impl Base {
                     texte: r.get(1)?,
                     correcte: r.get(2)?,
                     images: Vec::new(),
+                    medias: Vec::new(),
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
         for mut reponse in reponses {
             reponse.images = self.images("reponse_id", reponse.id.unwrap_or_default())?;
+            reponse.medias = self.medias("reponse_id", reponse.id.unwrap_or_default())?;
             question.reponses.push(reponse);
         }
         Ok(question)
@@ -518,6 +566,73 @@ impl Base {
             })?
             .collect::<Result<_, _>>()?;
         Ok(images)
+    }
+
+    /// Les médias d'une question ou d'une réponse, sans leur contenu.
+    fn medias(&self, colonne: &'static str, id: i64) -> Resultat<Vec<Media>> {
+        // `colonne` est toujours une constante du code, jamais une saisie.
+        let mut req = self.conn.prepare(&format!(
+            "SELECT id, nom, mime, length(donnees) FROM media WHERE {colonne} = ?1 ORDER BY ordre"
+        ))?;
+        let medias = req
+            .query_map([id], |r| {
+                let mime: String = r.get(2)?;
+                Ok(Media {
+                    id: Some(r.get(0)?),
+                    nom: r.get(1)?,
+                    format: FormatMedia::depuis_mime(&mime).ok_or_else(|| {
+                        rusqlite::Error::InvalidColumnType(
+                            2,
+                            "mime".into(),
+                            rusqlite::types::Type::Text,
+                        )
+                    })?,
+                    taille: r.get::<_, i64>(3)? as usize,
+                    donnees: None,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(medias)
+    }
+
+    /// Le contenu d'un son ou d'une vidéo.
+    pub fn contenu_media(&self, id: i64) -> Resultat<Vec<u8>> {
+        self.conn
+            .query_row("SELECT donnees FROM media WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .ok_or(Erreur::Introuvable {
+                objet: "média", id
+            })
+    }
+
+    /// Signature des fichiers joints de chaque question qui en a, identique à celle de
+    /// [`Question::signature_fichiers`] mais sans lire leur contenu.
+    pub fn signatures_fichiers(&self) -> Resultat<HashMap<i64, String>> {
+        let mut req = self.conn.prepare(
+            "SELECT COALESCE(f.question_id, r.question_id), f.nom, f.taille
+             FROM (SELECT question_id, reponse_id, nom, length(donnees) AS taille FROM image
+                   UNION ALL
+                   SELECT question_id, reponse_id, nom, length(donnees) FROM media) f
+             LEFT JOIN reponse r ON r.id = f.reponse_id",
+        )?;
+        let mut lignes = req.query([])?;
+        let mut fichiers: HashMap<i64, Vec<String>> = HashMap::new();
+        while let Some(l) = lignes.next()? {
+            let nom: String = l.get(1)?;
+            fichiers
+                .entry(l.get(0)?)
+                .or_default()
+                .push(signature(&nom, l.get::<_, i64>(2)? as usize));
+        }
+        Ok(fichiers
+            .into_iter()
+            .map(|(id, mut f)| {
+                f.sort();
+                (id, f.join("\n"))
+            })
+            .collect())
     }
 
     /// Identifiants des questions correspondant au filtre, par domaine, niveau puis création.
@@ -562,7 +677,10 @@ impl Base {
                     (SELECT COUNT(*) FROM image i WHERE i.question_id = q.id)
                   + (SELECT COUNT(*) FROM image i JOIN reponse r ON r.id = i.reponse_id
                      WHERE r.question_id = q.id),
-                    q.numero
+                    q.numero,
+                    (SELECT COUNT(*) FROM media m WHERE m.question_id = q.id)
+                  + (SELECT COUNT(*) FROM media m JOIN reponse r ON r.id = m.reponse_id
+                     WHERE r.question_id = q.id)
              FROM (SELECT *, ROW_NUMBER() OVER (ORDER BY id) AS numero FROM question) q
              WHERE (?1 IS NULL OR q.domaine_id = ?1)
                AND (?2 IS NULL OR q.niveau >= ?2)
@@ -592,6 +710,7 @@ impl Base {
                         modifie_le: r.get(6)?,
                         nb_reponses: r.get::<_, i64>(7)? as usize,
                         nb_images: r.get::<_, i64>(8)? as usize,
+                        nb_medias: r.get::<_, i64>(10)? as usize,
                     })
                 },
             )?
@@ -789,6 +908,9 @@ fn inserer_contenu(tx: &Transaction<'_>, question_id: i64, question: &Question) 
     for (ordre, image) in question.images.iter().enumerate() {
         inserer_image(tx, "question_id", question_id, ordre, image)?;
     }
+    for (ordre, media) in question.medias.iter().enumerate() {
+        placer_media(tx, question_id, None, ordre, media)?;
+    }
     for (ordre, reponse) in question.reponses.iter().enumerate() {
         tx.execute(
             "INSERT INTO reponse (question_id, ordre, texte, correcte) VALUES (?1, ?2, ?3, ?4)",
@@ -797,6 +919,9 @@ fn inserer_contenu(tx: &Transaction<'_>, question_id: i64, question: &Question) 
         let reponse_id = tx.last_insert_rowid();
         for (ordre_image, image) in reponse.images.iter().enumerate() {
             inserer_image(tx, "reponse_id", reponse_id, ordre_image, image)?;
+        }
+        for (ordre_media, media) in reponse.medias.iter().enumerate() {
+            placer_media(tx, question_id, Some(reponse_id), ordre_media, media)?;
         }
     }
     Ok(())
@@ -822,5 +947,46 @@ fn inserer_image(
             image.donnees
         ],
     )?;
+    Ok(())
+}
+
+/// Enregistre un nouveau média ou, s'il est déjà dans la base, le remet à sa place. Un média ne
+/// change jamais de question.
+fn placer_media(
+    tx: &Transaction<'_>,
+    question_id: i64,
+    reponse_id: Option<i64>,
+    ordre: usize,
+    media: &Media,
+) -> Resultat<()> {
+    let ordre = ordre as i64;
+    // Un média appartient à la question ou à une proposition, jamais aux deux.
+    let question = reponse_id.is_none().then_some(question_id);
+    if let Some(donnees) = &media.donnees {
+        tx.execute(
+            "INSERT INTO media (question_id, reponse_id, ordre, nom, mime, donnees)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                question,
+                reponse_id,
+                ordre,
+                media.nom,
+                media.format.mime(),
+                donnees
+            ],
+        )?;
+        return Ok(());
+    }
+    let id = media.id.unwrap_or_default();
+    let place = tx.execute(
+        "UPDATE media SET question_id = ?1, reponse_id = ?2, ordre = ?3
+         WHERE id = ?4 AND question_id = ?5",
+        params![question, reponse_id, ordre, id, question_id],
+    )?;
+    if place == 0 {
+        return Err(Erreur::Introuvable {
+            objet: "média", id
+        });
+    }
     Ok(())
 }

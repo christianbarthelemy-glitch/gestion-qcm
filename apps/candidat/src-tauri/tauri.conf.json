@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "QCM Candidat",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "identifier": "fr.qcm.candidat",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -20,7 +20,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'"
     }
   },
   "bundle": {
@@ -38,6 +38,17 @@
     },
     "iOS": {
       "minimumSystemVersion": "16.4"
+    },
+    "linux": {
+      "deb": {
+        "recommends": ["gstreamer1.0-plugins-good", "gstreamer1.0-libav"]
+      },
+      "rpm": {
+        "recommends": ["gstreamer1-plugins-good", "gstreamer1-plugin-libav"]
+      },
+      "appimage": {
+        "bundleMediaFramework": true
+      }
     },
     "windows": {
       "webviewInstallMode": { "type": "offlineInstaller" },

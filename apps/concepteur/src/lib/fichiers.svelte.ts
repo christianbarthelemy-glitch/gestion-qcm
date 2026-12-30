@@ -35,6 +35,7 @@ const FILTRES = {
   pdf: { name: "PDF", extensions: ["pdf"] },
   paquet: { name: "Paquet de QCM", extensions: ["qcmp"] },
   copie: { name: "Copie d'examen", extensions: ["qcmr"] },
+  media: { name: "Son ou vidéo", extensions: ["mp3", "m4a", "m4b", "wav", "ogg", "oga", "opus", "mp4", "m4v", "mov", "webm"] },
 };
 
 const DOSSIERS = {
@@ -42,6 +43,8 @@ const DOSSIERS = {
   pdf: "dossier_pdf",
   paquet: "dossier_paquets",
   copie: "dossier_paquets",
+  /** Le système rouvre le dernier dossier utilisé. */
+  media: null,
 } as const;
 
 export interface DemandeBases {
@@ -92,11 +95,12 @@ export async function choisirBases(
 export async function choisirFichiers(genre: keyof typeof FILTRES, titre: string, multiple = true): Promise<string[]> {
   // Les téléphones ne connaissent pas nos types de fichiers et les griseraient : seuls les PDF
   // sont filtrés, le contenu des autres est vérifié à la lecture.
+  const cle = DOSSIERS[genre];
   const choix = await open({
     title: titre,
     filters: estMobile() && genre !== "pdf" ? [] : [FILTRES[genre]],
     multiple,
-    defaultPath: estMobile() ? undefined : proposer(dossiers[DOSSIERS[genre]]),
+    defaultPath: estMobile() || cle === null ? undefined : proposer(dossiers[cle]),
   });
   return Array.isArray(choix) ? choix : typeof choix === "string" ? [choix] : [];
 }

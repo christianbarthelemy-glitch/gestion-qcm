@@ -41,7 +41,7 @@
   }
 
   // Installation d'un paquet par le formateur : fichier puis mot de passe.
-  let installation = $state<{ chemin: string; motDePasse: string; enCours: boolean } | null>(null);
+  let installation = $state<{ chemin: string; nom: string; motDePasse: string; enCours: boolean } | null>(null);
 
   async function choisirPaquet() {
     erreur = "";
@@ -52,7 +52,11 @@
       multiple: false,
     });
     if (typeof chemin !== "string") return;
-    installation = { chemin, motDePasse: "", enCours: false };
+    try {
+      installation = { chemin: await candidat.garderFichier(chemin), nom: nomFichier(chemin), motDePasse: "", enCours: false };
+    } catch (e) {
+      erreur = enErreur(e).message;
+    }
   }
 
   async function installer(e: SubmitEvent) {
@@ -199,7 +203,7 @@
   <div class="voile" {@attach horsPage}>
     <form class="carte dialogue" onsubmit={installer}>
       <h2>Installer le paquet</h2>
-      <p class="chemin">{nomFichier(installation.chemin)}</p>
+      <p class="chemin">{installation.nom}</p>
       <label>
         Mot de passe du paquet
         <!-- svelte-ignore a11y_autofocus -->

@@ -1,29 +1,29 @@
 <script lang="ts">
   // Paquet pour le logiciel Candidat : export chiffré par mot de passe, vérification, copies.
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import { estMobile } from "./appareil.svelte";
+  import ChoixQuestions from "./ChoixQuestions.svelte";
+  import { choixPaquet, idsPaquet } from "./filtres.svelte";
   import { choisirFichiers, enregistrerSous, mobile, type Publication } from "./fichiers.svelte";
   import {
-    api,
     enErreur,
     paquets,
     type ChoixType,
     type CopieCorrigee,
     type Domaine,
     type InfoExport,
-    type LigneBilan,
     type LigneExport,
     type PaquetVerifie,
     type TypePaquet,
     type InfoBase,
+    type Resume,
   } from "./api";
 
-  let { domaines, bases = [] }: { domaines: Domaine[]; bases?: InfoBase[] } = $props();
+  let { domaines, resumes, bases = [] }: { domaines: Domaine[]; resumes: Resume[]; bases?: InfoBase[] } = $props();
   const travail = $derived(bases.find((b) => b.travail));
 
   let info = $state<InfoExport | null>(null);
   let historique = $state<LigneExport[]>([]);
-  let bilan = $state<LigneBilan[]>([]);
   let erreur = $state("");
   let message = $state("");
   /** Mobile : le paquet exporté, prêt à être envoyé. */
@@ -35,8 +35,6 @@
 
   let typePaquet = $state<TypePaquet>("entrainement");
   let titre = $state("");
-  let tous = $state(true);
-  let choisis = $state<number[]>(untrack(() => domaines.map((d) => d.id)));
   let mode = $state<"immediate" | "fin">("fin");
   let afficherCorrige = $state(true);
   let typeImpose = $state<ChoixType>(null);
@@ -55,16 +53,14 @@
     if (message || erreur) page?.scrollTo({ top: 0, behavior: "smooth" });
   });
 
-  const actives = (id: number) =>
-    bilan.filter((l) => l.domaine_id === id).reduce((n, l) => n + l.nombre, 0);
-  const nombre = $derived(
-    domaines.filter((d) => tous || choisis.includes(d.id)).reduce((n, d) => n + actives(d.id), 0),
-  );
+  const actives = $derived(resumes.filter((r) => r.active));
+  const choisies = $derived(actives.filter((r) => !choixPaquet.touche || idsPaquet.has(r.id)));
+  const nombre = $derived(choisies.length);
   const examen = $derived(typePaquet === "examen");
 
   async function charger() {
     try {
-      [info, historique, bilan] = await Promise.all([paquets.infoExport(), paquets.exports(), api.bilan()]);
+      [info, historique] = await Promise.all([paquets.infoExport(), paquets.exports()]);
       if (!titre) titre = info.titre;
     } catch (e) {
       erreur = enErreur(e).message;
@@ -99,11 +95,12 @@
     const chemin = await enregistrerSous("paquet", "Enregistrer le paquet", `qcm-${typePaquet}-v${version}.qcmp`);
     if (!chemin) return;
     publie = null;
+    const demandees = nombre;
     const ligne = await paquets.exporter({
       chemin,
       type_paquet: typePaquet,
       titre,
-      domaines: tous ? [] : choisis,
+      questions: choisies.map((r) => r.id),
       reglages: {
         mode: examen ? "fin" : mode,
         duree_minutes: chrono ? minutes : null,
@@ -113,8 +110,10 @@
       mot_de_passe: motDePasse,
     });
     motDePasse = confirmation = "";
+    // La même question dans deux bases ouvertes n'est exportée qu'une fois.
+    const doubles = demandees - ligne.nb_questions;
     if (estMobile()) publie = await mobile.publier("paquet", [chemin]);
-    return `Paquet n° ${ligne.version} enregistré${publie ? ` dans ${publie.emplacement}` : ""} : ${ligne.nb_questions} questions chiffrées. Notez bien son mot de passe : il sera demandé à l'installation sur chaque poste, et il ne peut pas être retrouvé.`;
+    return `Paquet n° ${ligne.version} enregistré${publie ? ` dans ${publie.emplacement}` : ""} : ${pluriel(ligne.nb_questions, "question")} chiffrée${ligne.nb_questions > 1 ? "s" : ""}${doubles ? ` (${pluriel(doubles, "doublon")} écarté${doubles > 1 ? "s" : ""})` : ""}. Notez bien son mot de passe : il sera demandé à l'installation sur chaque poste, et il ne peut pas être retrouvé.`;
   });
 
   async function envoyer() {
@@ -174,15 +173,11 @@
         <fieldset>
           <legend>Contenu</legend>
           <label>Titre affiché au candidat <input bind:value={titre} placeholder="Ex. : Centre de formation – session de janvier" class="large" /></label>
-          <label class="choix"><input type="checkbox" bind:checked={tous} /> Tous les domaines</label>
-          {#if !tous}
-            <div class="domaines">
-              {#each domaines as d (d.id)}
-                <label class="choix"><input type="checkbox" bind:group={choisis} value={d.id} /> {d.nom} <span class="discret">({pluriel(actives(d.id), "question")})</span></label>
-              {/each}
-            </div>
-          {/if}
-          <p class="discret">{nombre > 1 ? `${nombre} questions actives seront exportées.` : `${nombre} question active sera exportée.`} Les questions désactivées ne le sont jamais.</p>
+          <ChoixQuestions {actives} {domaines} {bases} />
+          <p aria-live="polite">
+            <strong>{nombre === 0 ? "Aucune question choisie : cochez-en au moins une." : nombre > 1 ? `${nombre} questions seront exportées.` : "1 question sera exportée."}</strong>
+            <span class="discret">Les questions désactivées ne sont ni affichées ni exportées.</span>
+          </p>
         </fieldset>
 
         <fieldset>
@@ -317,7 +312,7 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    max-width: 820px;
+    max-width: 1000px;
     overflow-y: auto;
     padding-bottom: 20px;
   }
@@ -372,12 +367,6 @@
     flex-direction: row;
     align-items: center;
     gap: 12px;
-  }
-  .domaines {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-left: 24px;
   }
   .empreinte {
     font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;

@@ -1,5 +1,7 @@
 //! Les objets manipulés par le logiciel : domaines, questions, réponses et images.
 
+use crate::media::Media;
+
 /// Une question attend soit exactement une bonne réponse, soit une ou plusieurs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypeQuestion {
@@ -85,6 +87,7 @@ pub struct Reponse {
     pub texte: String,
     pub correcte: bool,
     pub images: Vec<Image>,
+    pub medias: Vec<Media>,
 }
 
 impl Reponse {
@@ -94,6 +97,7 @@ impl Reponse {
             texte: texte.into(),
             correcte,
             images: Vec::new(),
+            medias: Vec::new(),
         }
     }
 }
@@ -111,6 +115,7 @@ pub struct Question {
     pub active: bool,
     pub reponses: Vec<Reponse>,
     pub images: Vec<Image>,
+    pub medias: Vec<Media>,
 }
 
 impl Question {
@@ -131,7 +136,22 @@ impl Question {
             active: true,
             reponses,
             images: Vec::new(),
+            medias: Vec::new(),
         }
+    }
+
+    /// Ce qui distingue deux questions de même texte : « Que dit cette personne ? » avec un
+    /// autre son, ou « Quel est ce pays ? » avec une autre carte, est une autre question.
+    pub fn signature_fichiers(&self) -> String {
+        let mut fichiers = Vec::new();
+        for (images, medias) in std::iter::once((&self.images, &self.medias))
+            .chain(self.reponses.iter().map(|r| (&r.images, &r.medias)))
+        {
+            fichiers.extend(images.iter().map(|i| signature(&i.nom, i.donnees.len())));
+            fichiers.extend(medias.iter().map(|m| signature(&m.nom, m.taille)));
+        }
+        fichiers.sort();
+        fichiers.join("\n")
     }
 
     /// Identifiants des bonnes réponses (seulement pour une question lue depuis la base).
@@ -142,4 +162,9 @@ impl Question {
             .filter_map(|r| r.id)
             .collect()
     }
+}
+
+/// Un fichier joint, reconnu à son nom et à sa taille.
+pub(crate) fn signature(nom: &str, taille: usize) -> String {
+    format!("{nom}:{taille}")
 }

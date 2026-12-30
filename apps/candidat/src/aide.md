@@ -29,6 +29,7 @@ Choisissez un domaine, une tranche de niveaux, le type de questions (toutes, ré
 
 - **Une seule bonne réponse** : boutons ronds. **Plusieurs bonnes réponses possibles** : cases carrées.
 - Le barème est « tout ou rien » : une question compte juste seulement si toutes ses bonnes réponses, et elles seules, sont cochées.
+- **Son ou vidéo** : « Lire » lance l'écoute et devient « Pause ». Le carré arrête et revient au début, « −10 s » et « +10 s » reculent et avancent, et le curseur mène où vous voulez. « Agrandir » met la vidéo en grand. Vous pouvez réécouter autant de fois que nécessaire, mais le chronomètre continue.
 - Vous pouvez passer d'une question à l'autre librement, puis « Remettre la série ».
 
 ## Entraînement

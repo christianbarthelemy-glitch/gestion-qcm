@@ -319,6 +319,26 @@ html.petit .liste-questions .groupe input {
   font-size: 16px;
 }
 
+/* Choix des questions d'un paquet : la liste défile dans son cadre, le mot de passe reste proche. */
+html.petit .choix-questions {
+  padding: 10px 0 0;
+  overflow: visible;
+}
+
+html.petit .choix-questions .defilement {
+  max-height: 60vh;
+  overflow: auto;
+  flex: none;
+  padding: 0 4px;
+}
+
+html.petit .choix-questions .groupe {
+  position: static;
+  order: 0;
+  margin: 0;
+  border: none;
+}
+
 /* ------------------------------------------------------------ question à modifier */
 
 html.petit .editeur {
@@ -446,7 +466,6 @@ html.petit main.seul .large {
   max-width: 100%;
 }
 
-html.petit main.seul .domaines,
 html.petit main.seul .selection {
   padding-left: 0;
 }

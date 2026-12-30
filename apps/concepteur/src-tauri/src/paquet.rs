@@ -1,10 +1,13 @@
 //! Paquets chiffrés par mot de passe pour le logiciel Candidat, et copies d'examen.
 
+use std::collections::HashSet;
 use std::fs;
+use std::io::{BufWriter, Write};
+use std::path::{Path, PathBuf};
 
 use qcm_core::NouvelExport;
 use qcm_paquet::{
-    corriger, exporter, id_hex, Copie, Corrige, OptionsExport, PaquetOuvert, TypePaquet,
+    corriger, exporter_vers, id_hex, Copie, Corrige, OptionsExport, PaquetOuvert, TypePaquet,
     MOT_DE_PASSE_MIN,
 };
 use serde::{Deserialize, Serialize};
@@ -70,8 +73,8 @@ pub struct DemandeExport {
     chemin: String,
     type_paquet: TypePaquetDto,
     titre: String,
-    /// Domaines à inclure ; vide : tous.
-    domaines: Vec<i64>,
+    /// Questions choisies ; celles qui sont désactivées ne sont jamais exportées.
+    questions: HashSet<i64>,
     reglages: ReglagesDto,
     /// Type de questions imposé dans chaque série ; absent : au choix du candidat.
     #[serde(default)]
@@ -100,13 +103,40 @@ impl From<qcm_core::LigneExport> for LigneExportDto {
     }
 }
 
-/// Fabrique le paquet chiffré avec les questions actives des domaines choisis.
+/// Écrit un fichier en calculant son empreinte SHA-256 au passage : un paquet avec des vidéos ne
+/// tiendrait pas toujours en mémoire.
+struct AvecEmpreinte<W> {
+    sortie: W,
+    empreinte: qcm_paquet::Empreinte,
+}
+
+impl<W: Write> Write for AvecEmpreinte<W> {
+    fn write(&mut self, octets: &[u8]) -> std::io::Result<usize> {
+        let n = self.sortie.write(octets)?;
+        self.empreinte.ajouter(&octets[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.sortie.flush()
+    }
+}
+
+/// Le paquet s'écrit d'abord à côté de sa destination : un export interrompu n'abîme pas un
+/// paquet déjà présent.
+fn chemin_provisoire(chemin: &Path) -> PathBuf {
+    let mut nom = chemin.as_os_str().to_owned();
+    nom.push(".partiel");
+    nom.into()
+}
+
+/// Fabrique le paquet chiffré avec les questions choisies.
 #[tauri::command(async)]
 pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse<LigneExportDto> {
     let type_paquet = TypePaquet::from(demande.type_paquet);
     // Questions de toutes les bases ouvertes ; titre, numéro et historique : base de travail.
     let (questions, domaines, version, cree_le) = etat.avec_bases(|b| {
-        let questions = b.questions_actives(&demande.domaines)?;
+        let questions = b.questions_actives(Some(&demande.questions))?;
         let domaines = b.domaines_coeur()?;
         let travail = &b.travail()?.base;
         travail.definir_parametre(PARAMETRE_TITRE, demande.titre.trim())?;
@@ -125,10 +155,33 @@ pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse
         reglages: demande.reglages.into(),
         type_questions: demande.type_questions.map(Into::into),
     };
-    let export = exporter(&questions, &domaines, &options, &demande.mot_de_passe)?;
-    fs::write(&demande.chemin, &export.fichier)
-        .map_err(|e| erreur_fichier("d'écrire le paquet", e))?;
-    let empreinte = qcm_paquet::empreinte(&export.fichier);
+    let chemin = PathBuf::from(&demande.chemin);
+    let provisoire = chemin_provisoire(&chemin);
+    let ecriture = |e| erreur_fichier("d'écrire le paquet", e);
+    let resultat = (|| {
+        let mut sortie = AvecEmpreinte {
+            sortie: BufWriter::new(fs::File::create(&provisoire).map_err(ecriture)?),
+            empreinte: qcm_paquet::Empreinte::default(),
+        };
+        let corrige = exporter_vers(
+            &questions,
+            &domaines,
+            &options,
+            &demande.mot_de_passe,
+            &mut |m| {
+                etat.avec_bases(|b| b.contenu_media(m.id.unwrap_or_default()))
+                    .map_err(|e| e.message)
+            },
+            &mut sortie,
+        )?;
+        sortie.flush().map_err(ecriture)?;
+        fs::rename(&provisoire, &chemin).map_err(ecriture)?;
+        Ok::<_, ErreurApi>((corrige, sortie.empreinte.fin()))
+    })();
+    if resultat.is_err() {
+        let _ = fs::remove_file(&provisoire);
+    }
+    let (corrige, empreinte) = resultat?;
     etat.avec_base(|b| {
         b.enregistrer_export(&NouvelExport {
             version,
@@ -136,8 +189,8 @@ pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse
             cree_le: &cree_le,
             nb_questions: questions.len(),
             empreinte: &empreinte,
-            id_paquet: &id_hex(&export.corrige.id_paquet),
-            corrige: &export.corrige.vers_octets(),
+            id_paquet: &id_hex(&corrige.id_paquet),
+            corrige: &corrige.vers_octets(),
         })
     })?;
     Ok(LigneExportDto {
@@ -189,6 +242,7 @@ pub fn verifier_paquet(
         .1
         .map_err(|e| erreur_fichier("de lire le paquet", e))?;
     let paquet = PaquetOuvert::ouvrir(&octets, &mot_de_passe)?;
+    paquet.verifier_medias(&octets)?;
     for rang in 0..paquet.nombre_questions() {
         paquet.question(rang)?;
         paquet.correction(rang)?;

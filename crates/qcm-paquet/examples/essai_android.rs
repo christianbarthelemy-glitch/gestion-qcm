@@ -1,6 +1,7 @@
 //! Outil des essais Android et iPad (.github/workflows/android.yml et ios.yml).
 //!
-//! `creer DOSSIER` : un paquet d'entraînement, un paquet d'examen et leurs corrigés.
+//! `creer DOSSIER` : un paquet d'entraînement, un paquet d'examen, un paquet avec une vidéo et un
+//! son, et leurs corrigés.
 //! `corriger CORRIGE COPIE` : ouvre une copie d'examen comme le Concepteur et affiche le score.
 //! `base FICHIER` : une base de questions à importer dans le Concepteur.
 //! `verifier PAQUET` : ouvre un paquet du Concepteur comme le Candidat et compte ses questions.
@@ -9,7 +10,9 @@ use std::error::Error;
 use std::path::Path;
 use std::{env, fs};
 
-use qcm_core::{Base, Domaine, ModeCorrection, Question, Reglages, Reponse, TypeQuestion};
+use qcm_core::{
+    Base, Domaine, FormatMedia, Media, ModeCorrection, Question, Reglages, Reponse, TypeQuestion,
+};
 use qcm_paquet::{corriger, exporter, Copie, Corrige, OptionsExport, PaquetOuvert, TypePaquet};
 
 const MOT_DE_PASSE: &str = "essai-android";
@@ -43,6 +46,28 @@ fn questions() -> Vec<Question> {
     vec![unique, multiple]
 }
 
+/// Une vidéo sur l'énoncé (une mire de 20 secondes) et un son sur une proposition.
+fn question_a_ecouter() -> Result<Question, Box<dyn Error>> {
+    let media = |nom: &str, donnees: &[u8]| {
+        let format = FormatMedia::detecter(donnees).ok_or("format non reconnu")?;
+        Ok::<_, Box<dyn Error>>(Media::nouveau(nom, format, donnees.to_vec()))
+    };
+    let mut q = Question::nouvelle(
+        1,
+        1,
+        TypeQuestion::Unique,
+        "Que montre cette vidéo ?",
+        vec![
+            Reponse::texte("Une mire", true),
+            Reponse::texte("Un paysage", false),
+        ],
+    );
+    q.id = Some(3);
+    q.medias = vec![media("mire.mp4", include_bytes!("medias/video.mp4"))?];
+    q.reponses[0].medias = vec![media("la.mp3", include_bytes!("medias/son.mp3"))?];
+    Ok(q)
+}
+
 fn creer(dossier: &Path) -> Result<(), Box<dyn Error>> {
     fs::create_dir_all(dossier)?;
     let domaines = [Domaine {
@@ -50,9 +75,14 @@ fn creer(dossier: &Path) -> Result<(), Box<dyn Error>> {
         nom: "Réseaux".into(),
         description: String::new(),
     }];
-    for (nom, type_paquet) in [
-        ("entrainement", TypePaquet::Entrainement),
-        ("examen", TypePaquet::Examen),
+    for (nom, type_paquet, questions) in [
+        ("entrainement", TypePaquet::Entrainement, questions()),
+        ("examen", TypePaquet::Examen, questions()),
+        (
+            "medias",
+            TypePaquet::Entrainement,
+            vec![question_a_ecouter()?],
+        ),
     ] {
         let options = OptionsExport {
             type_paquet,
@@ -66,7 +96,7 @@ fn creer(dossier: &Path) -> Result<(), Box<dyn Error>> {
             },
             type_questions: None,
         };
-        let export = exporter(&questions(), &domaines, &options, MOT_DE_PASSE)?;
+        let export = exporter(&questions, &domaines, &options, MOT_DE_PASSE)?;
         fs::write(dossier.join(format!("{nom}.qcmp")), export.fichier)?;
         fs::write(
             dossier.join(format!("{nom}.corrige")),

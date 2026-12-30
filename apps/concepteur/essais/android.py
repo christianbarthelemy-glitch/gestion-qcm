@@ -315,6 +315,12 @@ def essai():
 
     # 7. Paquet pour le Candidat, relu avec le code du Candidat.
     onglet("Paquet")
+    # Aucun domaine, puis tous : le paquet doit bien contenir les trois questions.
+    amener("Aucun domaine").click()
+    time.sleep(1)
+    capture("12-aucun-domaine")
+    amener("Tous les domaines").click()
+    time.sleep(1)
     # Le titre du cadre s'appelle aussi « Mot de passe » : on part du second champ.
     saisir(champ_au_dessus(champ_apres("Confirmation", exact=True)), MOT_DE_PASSE)
     saisir(champ_apres("Confirmation", exact=True), MOT_DE_PASSE)

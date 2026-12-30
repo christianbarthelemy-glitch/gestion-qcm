@@ -12,7 +12,7 @@
 //! questions y sont créés ; l'historique des paquets, le titre des paquets et l'en-tête des
 //! PDF y sont retenus.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use qcm_core::{Base, CritereSerie, Domaine, FiltreQuestions, Question};
@@ -214,6 +214,19 @@ impl Bases {
         for r in &mut q.reponses {
             r.id = r.id.map(|id| global(uid, id));
         }
+        for m in q
+            .medias
+            .iter_mut()
+            .chain(q.reponses.iter_mut().flat_map(|r| &mut r.medias))
+        {
+            m.id = m.id.map(|id| global(uid, id));
+        }
+    }
+
+    /// Contenu d'un son ou d'une vidéo, d'après son identifiant global.
+    pub fn contenu_media(&self, id: i64) -> Reponse<Vec<u8>> {
+        let (rang, local) = self.rang_id(id)?;
+        Ok(self.ouvertes[rang].base.contenu_media(local)?)
     }
 
     pub fn question(&self, id: i64) -> Reponse<Question> {
@@ -249,23 +262,25 @@ impl Bases {
         Ok(())
     }
 
-    /// Questions actives des domaines demandés (vide : tous), dans toutes les bases. Une
-    /// question présente dans plusieurs bases (même domaine, même énoncé) n'est prise qu'une
-    /// fois.
-    pub fn questions_actives(&self, domaines: &[i64]) -> Reponse<Vec<Question>> {
+    /// Questions actives parmi celles qui sont choisies (`None` : toutes), dans toutes les
+    /// bases. Une question présente dans plusieurs bases (même domaine, même énoncé, mêmes
+    /// fichiers joints) n'est prise qu'une fois.
+    pub fn questions_actives(&self, choisies: Option<&HashSet<i64>>) -> Reponse<Vec<Question>> {
         let carte = self.carte_domaines()?;
-        let mut vues = std::collections::HashSet::new();
+        let mut vues = HashSet::new();
         let mut toutes = Vec::new();
         for (rang, o) in self.ouvertes.iter().enumerate() {
-            for mut q in o.base.questions(&FiltreQuestions {
+            for local in o.base.ids_questions(&FiltreQuestions {
                 actives_seulement: true,
                 ..FiltreQuestions::default()
             })? {
+                if choisies.is_some_and(|c| !c.contains(&global(o.uid, local))) {
+                    continue;
+                }
+                let mut q = o.base.question(local)?;
                 self.globaliser(rang, &mut q, &carte);
-                let cle_enonce = (q.domaine_id, normaliser(&q.enonce));
-                if (domaines.is_empty() || domaines.contains(&q.domaine_id))
-                    && vues.insert(cle_enonce)
-                {
+                let cle_question = (q.domaine_id, normaliser(&q.enonce), q.signature_fichiers());
+                if vues.insert(cle_question) {
                     toutes.push(q);
                 }
             }
@@ -274,16 +289,18 @@ impl Bases {
     }
 
     /// Identifiants globaux des questions qu'un tirage peut donner. Une question présente
-    /// dans plusieurs bases (même énoncé, au blanc et aux majuscules près) ne compte qu'une
+    /// dans plusieurs bases (même énoncé, au blanc et aux majuscules près, et mêmes fichiers
+    /// joints) ne compte qu'une
     /// fois : celle de la première base ouverte.
     fn candidates(&self, critere: &CritereSerie) -> Reponse<Vec<i64>> {
         let domaine = self.domaine(critere.domaine_id)?;
-        let mut vus = std::collections::HashSet::new();
+        let mut vus = HashSet::new();
         let mut ids = Vec::new();
         let mut membres = domaine.membres.clone();
         membres.sort_unstable();
         for (rang, local) in membres {
             let o = &self.ouvertes[rang];
+            let mut fichiers = o.base.signatures_fichiers()?;
             for r in o.base.resumes(&FiltreQuestions {
                 domaine_id: Some(local),
                 niveau_min: Some(critere.niveau_min),
@@ -294,7 +311,7 @@ impl Bases {
                 if critere.type_question.is_some_and(|t| t != r.type_question) {
                     continue;
                 }
-                if vus.insert(normaliser(&r.enonce)) {
+                if vus.insert((normaliser(&r.enonce), fichiers.remove(&r.id))) {
                     ids.push(global(o.uid, r.id));
                 }
             }
@@ -438,7 +455,7 @@ mod tests {
             type_questions: None,
         };
         let export = exporter(
-            &bases.questions_actives(&[]).unwrap(),
+            &bases.questions_actives(None).unwrap(),
             &bases.domaines_coeur().unwrap(),
             &options,
             "motdepasse",
@@ -461,7 +478,7 @@ mod tests {
             .ajouter("/b.db".into(), base_avec("Writer", &["B1"]))
             .unwrap();
         let ids: Vec<i64> = bases
-            .questions_actives(&[])
+            .questions_actives(None)
             .unwrap()
             .iter()
             .map(|q| q.id.unwrap())
@@ -481,6 +498,60 @@ mod tests {
             .collect();
         let (calc, writer) = (domaines[0].id, domaines[1].id);
         assert_eq!(lues, [(writer, 2), (calc, 1), (writer, 2)]);
+    }
+
+    #[test]
+    fn seules_les_questions_choisies_sont_exportees() {
+        let mut bases = Bases::default();
+        bases
+            .ajouter("/a.db".into(), base_avec("Calc", &["A1", "A2"]))
+            .unwrap();
+        bases
+            .ajouter("/b.db".into(), base_avec("Calc", &["a2", "B1"]))
+            .unwrap();
+        let (a, b) = (bases.ouvertes[0].uid, bases.ouvertes[1].uid);
+        let enonces = |ids: &[i64]| -> Vec<String> {
+            let choisies = ids.iter().copied().collect();
+            let questions = bases.questions_actives(Some(&choisies)).unwrap();
+            questions.into_iter().map(|q| q.enonce).collect()
+        };
+        assert_eq!(enonces(&[global(a, 1), global(b, 2)]), ["A1", "B1"]);
+        // Choisie dans la seconde base seulement, la question en double en vient.
+        assert_eq!(enonces(&[global(b, 1)]), ["a2"]);
+        assert_eq!(enonces(&[global(a, 2), global(b, 1)]), ["A2"]);
+        assert!(enonces(&[]).is_empty());
+    }
+
+    #[test]
+    fn meme_enonce_mais_autre_son() {
+        use qcm_core::{FormatMedia, Media};
+        let mut base = base_avec("Langues", &[]);
+        for contenu in ["ID3un", "ID3deux", "ID3un"] {
+            let mut q = Question::nouvelle(
+                1,
+                1,
+                TypeQuestion::Unique,
+                "Que dit cette personne ?",
+                vec![Prop::texte("oui", true), Prop::texte("non", false)],
+            );
+            q.medias
+                .push(Media::nouveau("son.mp3", FormatMedia::Mp3, contenu.into()));
+            base.creer_question(&q).unwrap();
+        }
+        let mut bases = Bases::default();
+        bases.ajouter("/a.db".into(), base).unwrap();
+        let questions = bases.questions_actives(None).unwrap();
+        assert_eq!(questions.len(), 2);
+        let son = questions[1].medias[0].id.unwrap();
+        assert_eq!(bases.contenu_media(son).unwrap(), b"ID3deux");
+        let critere = CritereSerie {
+            domaine_id: questions[0].domaine_id,
+            niveau_min: 1,
+            niveau_max: 1,
+            nombre: 2,
+            type_question: None,
+        };
+        assert_eq!(bases.compter_disponibles(&critere).unwrap(), 2);
     }
 
     #[test]

@@ -4,6 +4,7 @@
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { deroulement, enErreur, urlImage, type BilanSerie, type Correction, type Serie } from "./api";
   import Confirmation from "./Confirmation.svelte";
+  import Lecteur from "./Lecteur.svelte";
 
   let {
     serie,
@@ -156,6 +157,9 @@
     {#each question.images as image}
       <img class="illustration" src={urlImage(image)} alt={image.nom} />
     {/each}
+    {#each question.medias as media (media.id)}
+      <div class="media"><Lecteur {media} /></div>
+    {/each}
 
     <ul class="propositions">
       {#each question.propositions as p, i (p.id)}
@@ -170,10 +174,16 @@
             />
             <span class="lettre">{lettre(i)}</span>
             <span class="contenu">
-              {#if p.texte}<Texte texte={p.texte} />{/if}
+              {#if p.texte}<Texte texte={p.texte} />{:else if p.medias.length && !p.images.length}<span class="discret">{p.medias[0].mime.startsWith("video/") ? "Vidéo" : "Son"} ci-dessous</span>{/if}
               {#each p.images as image}<img src={urlImage(image)} alt={image.nom} />{/each}
             </span>
           </label>
+          <!-- Hors de l'étiquette : écouter une proposition ne la choisit pas. -->
+          {#each p.medias as media (media.id)}
+            <div class="media-proposition">
+              <Lecteur {media} libelle={`${media.mime.startsWith("video/") ? "Vidéo" : "Son"} de la proposition ${lettre(i)}`} />
+            </div>
+          {/each}
         </li>
       {/each}
     </ul>
@@ -292,6 +302,12 @@
     max-height: 280px;
     margin-bottom: 12px;
     border-radius: 6px;
+  }
+  .media {
+    margin-bottom: 12px;
+  }
+  .media-proposition {
+    margin: 6px 0 4px 14px;
   }
   .propositions {
     list-style: none;

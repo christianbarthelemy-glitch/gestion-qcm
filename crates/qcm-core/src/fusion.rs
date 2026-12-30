@@ -84,10 +84,11 @@ fn empreinte_contenu(q: &Question) -> String {
         .collect();
     propositions.sort();
     format!(
-        "{}#{}#{}",
+        "{}#{}#{}#{}",
         q.niveau,
         q.type_question.code(),
-        propositions.join("\n")
+        propositions.join("\n"),
+        q.signature_fichiers()
     )
 }
 
@@ -293,6 +294,13 @@ pub fn fusionner(sources: &[PathBuf], destination: &Path) -> Resultat<RapportFus
                 }
                 deja.push(contenu);
                 q.id = None;
+                for m in q
+                    .medias
+                    .iter_mut()
+                    .chain(q.reponses.iter_mut().flat_map(|r| &mut r.medias))
+                {
+                    m.donnees = Some(base.contenu_media(m.id.unwrap_or_default())?);
+                }
                 q.domaine_id = domaine;
                 cible.creer_question(&q)?;
                 rapport.questions += 1;
@@ -422,6 +430,40 @@ mod tests {
             base.diviser_par_domaine(&d, "banque"),
             Err(Erreur::FichierExiste(_))
         ));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn la_fusion_garde_les_sons_et_distingue_les_questions_par_leurs_sons() {
+        use crate::{FormatMedia, Media};
+        let d = dossier();
+        let mut sources = Vec::new();
+        for (fichier, contenus) in [("a.db", vec!["un"]), ("b.db", vec!["un", "deux"])] {
+            let chemin = d.join(fichier);
+            let mut base = Base::ouvrir(&chemin).unwrap();
+            let s = base.creer_domaine("Langues", "").unwrap().id;
+            for c in contenus {
+                let mut q = question(s, 1, "Que dit cette personne ?", "Bonjour");
+                q.medias.push(Media::nouveau(
+                    format!("{c}.mp3"),
+                    FormatMedia::Mp3,
+                    format!("ID3{c}").into_bytes(),
+                ));
+                base.creer_question(&q).unwrap();
+            }
+            sources.push(chemin);
+        }
+        let sortie = d.join("fusion.db");
+        let rapport = fusionner(&sources, &sortie).unwrap();
+        assert_eq!((rapport.questions, rapport.doublons.len()), (2, 1));
+        let base = Base::ouvrir(&sortie).unwrap();
+        let contenus: Vec<_> = base
+            .questions(&FiltreQuestions::default())
+            .unwrap()
+            .iter()
+            .map(|q| base.contenu_media(q.medias[0].id.unwrap()).unwrap())
+            .collect();
+        assert_eq!(contenus, [b"ID3un".to_vec(), b"ID3deux".to_vec()]);
         let _ = std::fs::remove_dir_all(d);
     }
 }

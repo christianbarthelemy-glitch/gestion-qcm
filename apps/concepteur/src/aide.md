@@ -22,7 +22,7 @@ Vous pouvez ouvrir autant de bases que vous voulez en même temps. Elles sont li
 - **×** à côté d'une base : la retire de la liste. **Retirer…** permet d'en cocher plusieurs. Les fichiers `.db` ne sont ni modifiés ni supprimés : « Annuler le retrait », proposé pendant 15 secondes, ou « Ouvrir… » les remet dans la liste.
 - **★ Base de travail** : cliquez sur le nom d'une base pour en faire la base de travail. Les nouveaux domaines y sont créés, ainsi que les nouvelles questions par défaut. L'historique des paquets, le titre des paquets et l'en-tête des PDF y sont retenus.
 
-Les domaines de même nom (sans tenir compte des majuscules) ne font qu'un : un domaine « Tableur » présent dans deux bases apparaît une seule fois, avec les questions des deux bases. **Tous les tirages utilisent toutes les bases ouvertes** : « Tester comme un candidat », les sujets PDF et les paquets candidat. Une question présente dans plusieurs bases (même énoncé) n'est tirée qu'une fois.
+Les domaines de même nom (sans tenir compte des majuscules) ne font qu'un : un domaine « Tableur » présent dans deux bases apparaît une seule fois, avec les questions des deux bases. **Tous les tirages utilisent toutes les bases ouvertes** : « Tester comme un candidat », les sujets PDF et les paquets candidat. Une question présente dans plusieurs bases (même énoncé, mêmes images, sons et vidéos) n'est tirée qu'une fois.
 
 Les bases ouvertes sont rouvertes au démarrage suivant.
 
@@ -32,7 +32,20 @@ Les bases ouvertes sont rouvertes au démarrage suivant.
 2. « + Nouvelle question » : choisissez la base (si plusieurs sont ouvertes), le domaine, le niveau et le type : une seule bonne réponse, ou plusieurs bonnes réponses possibles.
 3. Saisissez l'énoncé et de 2 à 8 propositions ; cochez la ou les bonnes réponses. L'explication est facultative : elle s'affiche dans les corrigés.
 4. Ajoutez si besoin des images PNG ou JPEG (5 Mo au plus) à l'énoncé et à chaque proposition.
-5. « Enregistrer » : une question incomplète est refusée et la liste de ce qui manque s'affiche.
+5. Ajoutez si besoin un son ou une vidéo à l'énoncé et à chaque proposition (voir ci-dessous).
+6. « Enregistrer » : une question incomplète est refusée et la liste de ce qui manque s'affiche.
+
+### Sons et vidéos
+
+« + Son ou vidéo pour l'énoncé » et « + Son ou vidéo », sous chaque proposition, ajoutent un ou plusieurs fichiers de 100 Mo au plus. Une proposition peut ne contenir qu'un son ou qu'une vidéo, sans texte. Le lecteur est celui du Candidat : lecture, pause, arrêt avec retour au début, recul et avance de 10 secondes, position, et « Agrandir » pour une vidéo. Le candidat peut écouter autant de fois qu'il le souhaite.
+
+- **Formats conseillés** : MP3 ou M4A pour un son, MP4 (H.264) pour une vidéo. Ils se lisent sur tous les appareils. WAV est accepté aussi, mais pèse plus lourd.
+- WebM, Ogg et les vidéos MP4 codées autrement (H.265 ou HEVC, fréquent sur les téléphones récents) sont acceptés avec un avertissement : certains appareils ne savent pas les lire.
+- Les fichiers sont copiés dans la base, puis dans les paquets : des vidéos courtes gardent des fichiers faciles à transmettre.
+- Dans un sujet PDF, un son ou une vidéo ne peut pas être joué. La mention « [son à écouter] » ou « [vidéo à regarder] » le signale : à vous de le diffuser dans la salle.
+- Sous Linux, si un fichier ne se lit pas, installez le paquet `gstreamer1.0-libav` (Ubuntu, Debian) ou `gstreamer1-plugin-libav` (Fedora).
+
+Une base ouverte avec la version 0.8 ne peut plus être ouverte avec une version plus ancienne du Concepteur.
 
 ### Plusieurs lignes et code
 
@@ -75,7 +88,7 @@ Les deux champs de mots clés s'écrivent de la même façon :
 
 Le ET passe avant le OU. ET et OU s'écrivent en majuscules. La ligne sous les champs montre comment la recherche a été comprise. Les majuscules et les accents ne comptent pas, et un mot clé est aussi trouvé à l'intérieur d'un mot plus long : `table` trouve « tableau ». Le signe `|` peut être remplacé par `;`, `,` ou `/` dans les réglages ; entre guillemets, il n'a pas de sens particulier.
 
-Les filtres restent en place quand vous ouvrez une question. Ils ne changent que l'affichage : les tirages, les PDF et les paquets n'en tiennent pas compte. « Effacer les filtres » réaffiche tout.
+Les filtres restent en place quand vous ouvrez une question. Ils ne changent que l'affichage : les tirages, les PDF et les paquets n'en tiennent pas compte. L'onglet « Paquet candidat » a ses propres filtres. « Effacer les filtres » réaffiche tout.
 
 ## Modifier plusieurs questions à la fois
 
@@ -111,7 +124,19 @@ L'onglet **Paquet candidat** exporte les questions actives de toutes les bases o
 
 - **Entraînement** : le candidat peut savoir s'il a juste, immédiatement ou à la fin, avec ou sans le corrigé.
 - **Examen** : le paquet ne contient aucune bonne réponse. Le candidat rend une copie chiffrée que seul le Concepteur sait lire. Vous pouvez imposer le type de questions.
-- Choisissez aussi les domaines à inclure, le titre affiché au candidat et, si vous le souhaitez, un chronomètre.
+- Choisissez aussi le titre affiché au candidat et, si vous le souhaitez, un chronomètre.
+
+### Choisir les questions du paquet
+
+Au départ, toutes les questions actives sont choisies. Vous pouvez :
+
+- cocher ou décocher des **domaines** entiers ; **Aucun domaine** décoche tout, **Tous les domaines** recoche tout ;
+- choisir **question par question** dans la liste, avec les mêmes filtres et la même recherche que dans l'onglet « Questions ». **Tout sélectionner** et **Tout désélectionner** agissent sur les questions affichées.
+
+Une question cochée reste dans le paquet même quand un filtre la masque. « Seulement les questions choisies » permet de relire la sélection. Elle est gardée quand vous changez d'onglet, jusqu'à la fermeture du logiciel.
+
+Un paquet qui contient des sons ou des vidéos demande un Candidat en version 0.8 au moins. Les autres paquets se lisent aussi avec les versions plus anciennes.
+
 
 **Vérifier un paquet…** l'ouvre comme le ferait le Candidat. **Corriger des copies…** lit les fichiers `.qcmr` rapportés des postes (dossier `Documents\Copies QCM`) : la base de travail qui a exporté le paquet doit être ouverte.
 
@@ -119,7 +144,7 @@ L'onglet **Paquet candidat** exporte les questions actives de toutes les bases o
 
 - **Affichage** (téléphone et tablette) : automatique, petit écran ou grand écran.
 - **Base de travail** : en ouvrir une autre, en créer une, ou la déplacer dans un autre dossier (sur téléphone et tablette : la renommer ou en envoyer une copie).
-- **En-tête des sujets PDF** : organisme, titre, consignes et logo.
+- **En-tête des sujets PDF** : organisme, titre, consignes et logo, enregistrés tout de suite dans la base de travail.
 - **Dossiers par défaut** (ordinateur) pour les PDF, les bases et les paquets.
 - **Recherche de questions** : le signe qui veut dire « OU » entre deux mots clés.
 - **Fusionner des bases** dans une nouvelle : les doublons exacts sont écartés, les questions de même énoncé mais différentes sont signalées « à vérifier ».

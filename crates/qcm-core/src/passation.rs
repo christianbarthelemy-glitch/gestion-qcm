@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+use crate::media::Media;
 use crate::modele::{Image, Question, TypeQuestion};
 use crate::score::{est_juste, Score};
 
@@ -35,6 +36,7 @@ pub struct PropositionCandidat {
     pub id: i64,
     pub texte: String,
     pub images: Vec<Image>,
+    pub medias: Vec<Media>,
 }
 
 /// Une question telle que la voit le candidat.
@@ -43,6 +45,7 @@ pub struct QuestionCandidat {
     pub enonce: String,
     pub type_question: TypeQuestion,
     pub images: Vec<Image>,
+    pub medias: Vec<Media>,
     pub propositions: Vec<PropositionCandidat>,
 }
 
@@ -124,6 +127,7 @@ impl Passation {
                 enonce: q.enonce.clone(),
                 type_question: q.type_question,
                 images: q.images.clone(),
+                medias: q.medias.clone(),
                 propositions: q
                     .reponses
                     .iter()
@@ -131,6 +135,7 @@ impl Passation {
                         id: r.id.unwrap_or_default(),
                         texte: r.texte.clone(),
                         images: r.images.clone(),
+                        medias: r.medias.clone(),
                     })
                     .collect(),
             })

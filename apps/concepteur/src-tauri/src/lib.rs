@@ -7,6 +7,7 @@ mod dto;
 mod fichiers;
 #[cfg(target_os = "ios")]
 mod ios;
+mod medias;
 mod paquet;
 mod pdf;
 mod reglages;
@@ -345,9 +346,10 @@ fn question(etat: State<'_, Etat>, id: i64) -> Reponse<QuestionDto> {
 
 /// Crée la question si elle n'a pas d'identifiant (dans la base `base_uid`, sinon la base
 /// de travail), la remplace sinon. Renvoie son identifiant global.
-#[tauri::command]
+#[tauri::command(async)]
 fn enregistrer_question(
     etat: State<'_, Etat>,
+    medias: State<'_, medias::EtatMedias>,
     question: QuestionDto,
     base_uid: Option<i64>,
 ) -> Reponse<i64> {
@@ -369,6 +371,7 @@ fn enregistrer_question(
                 None,
             ),
         };
+        medias::preparer(&mut question, &medias, b, rang)?;
         question.domaine_id = b.domaine_local(rang, &domaine)?;
         question.id = local;
         for r in &mut question.reponses {
@@ -541,6 +544,7 @@ pub fn run() {
     constructeur
         .manage(Etat::default())
         .manage(EtatTest::default())
+        .manage(medias::EtatMedias::default())
         .setup(|app| {
             let handle = app.handle().clone();
             // Android n'a pas de dossier temporaire commun : SQLite et la fusion de bases
@@ -552,6 +556,7 @@ pub fn run() {
             }
             let (chemins, travail) = chemins_de_demarrage(&handle);
             let etat = app.state::<Etat>();
+            let voulue = chemins.get(travail).cloned();
             for chemin in chemins {
                 // Une base qui ne peut pas être ouverte est laissée de côté.
                 if let Err(e) = ouvrir(&handle, &etat, chemin) {
@@ -559,8 +564,12 @@ pub fn run() {
                 }
             }
             if let Ok(mut bases) = etat.bases() {
-                if travail < bases.ouvertes.len() {
-                    bases.travail = travail;
+                if let Some(rang) = voulue.and_then(|c| bases.rang_de(&c)) {
+                    bases.travail = rang;
+                    // Chaque ouverture ci-dessus a retenu la dernière base comme base de travail :
+                    // sans cela, le démarrage suivant en changerait, et avec elle l'en-tête et le
+                    // logo des PDF.
+                    retenir(&handle, &bases);
                 }
             }
             Ok(())
@@ -587,6 +596,9 @@ pub fn run() {
             effacer_reponse,
             terminer_test,
             abandonner_test,
+            medias::importer_medias,
+            medias::oublier_medias,
+            medias::lire_media,
             paquet::info_export,
             paquet::exporter_paquet,
             paquet::exports,

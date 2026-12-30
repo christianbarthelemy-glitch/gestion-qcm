@@ -17,7 +17,7 @@ Technologies : Tauri 2, Rust, SQLite, Svelte. Tout est open source.
 | `crates/qcm-interface` | Objets JSON communs aux deux logiciels |
 | `apps/concepteur` | Logiciel Concepteur : interface Svelte (`src/`) et commandes Rust (`src-tauri/`) |
 | `apps/candidat` | Logiciel Candidat : séries d'entraînement, examen avec copie chiffrée, historique |
-| `apps/commun` | Écrans partagés : déroulement d'une série, résultat, confirmation |
+| `apps/commun` | Écrans partagés : déroulement d'une série, lecteur de sons et de vidéos, résultat, confirmation |
 
 ## Pour les développeurs
 
@@ -87,6 +87,12 @@ L'onglet « Paquet candidat » du Concepteur exporte les paquets chiffrés et v�
 Un mot de passe oublié ne peut pas être retrouvé : il faut alors exporter un nouveau paquet.
 
 Ce que garantit le paquet : sans le mot de passe, il est illisible ; une modification d'un seul octet le fait refuser ; un paquet « examen » ne contient aucune bonne réponse. Limites assumées : quelqu'un qui connaît le mot de passe peut fabriquer un faux paquet ; une personne compétente qui a accès au poste peut, avec la clé conservée et ce code source, lire les énoncés d'un paquet installé, et les corrections d'un paquet « entraînement ». Pour une épreuve, utilisez un paquet « examen ».
+
+## Sons et vidéos
+
+Une question et chacune de ses propositions peuvent porter des sons et des vidéos (`crates/qcm-core/src/media.rs`), rangés dans la table `media` de la base (schéma 3 ; une base plus ancienne est convertie à l'ouverture, et ne s'ouvre plus ensuite avec un Concepteur antérieur à la version 0.8). Dans un paquet, chaque média est chiffré à part et déchiffré seulement quand on l'écoute (format 4) ; un paquet sans média garde le format 3, lisible par les Candidats plus anciens. Les noms des fichiers ne sont pas transmis : ils pourraient donner la réponse.
+
+Sous Linux, la lecture passe par GStreamer : `gstreamer1.0-plugins-good` et `gstreamer1.0-libav` sont recommandés par les paquets `.deb`, et leurs équivalents par les `.rpm`.
 
 ## Fabriquer le logiciel Candidat
 

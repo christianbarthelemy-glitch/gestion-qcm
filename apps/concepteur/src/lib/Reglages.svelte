@@ -1,7 +1,7 @@
 <script lang="ts">
   // Réglages du Concepteur : en-tête des PDF, dossiers par défaut, base ouverte,
   // fusion et division de bases.
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { adapterAffichage, estMobile } from "./appareil.svelte";
   import Images from "./Images.svelte";
@@ -48,6 +48,8 @@
   let consignes = $state("");
   let logos = $state<ImageQcm[]>([]);
   let enTeteCharge = $state(false);
+  let etatEnTete = $state<"" | "enregistre" | "echec">("");
+  let minuterie: ReturnType<typeof setTimeout> | undefined;
 
   // Division
   let modeDivision = $state<"domaine" | "selection">("domaine");
@@ -62,10 +64,11 @@
     if (message || erreur) page?.scrollTo({ top: 0, behavior: "smooth" });
   });
 
-  // Un seul logo : le dernier ajouté remplace le précédent.
-  $effect(() => {
-    if (logos.length > 1) logos = [logos[logos.length - 1]];
-  });
+  /** Un seul logo, enregistré dès qu'il change : le dernier ajouté remplace le précédent. */
+  function changerLogo(liste: ImageQcm[]) {
+    logos = liste.slice(-1);
+    enregistrerEnTete();
+  }
 
   onMount(async () => {
     try {
@@ -90,11 +93,26 @@
     }
   }
 
-  const enregistrerEnTete = () =>
-    action(async () => {
+  // L'en-tête s'enregistre seul : rien n'est perdu si l'on ferme le logiciel sans valider.
+  async function enregistrerEnTete() {
+    clearTimeout(minuterie);
+    if (!enTeteCharge) return;
+    try {
       await pdf.enregistrerEnTete({ organisme, titre, consignes, logo: logos[0] ?? null });
-      return "En-tête des PDF enregistré.";
-    });
+      etatEnTete = "enregistre";
+    } catch (e) {
+      etatEnTete = "echec";
+      erreur = enErreur(e).message;
+    }
+  }
+
+  function enregistrerBientot() {
+    clearTimeout(minuterie);
+    etatEnTete = "";
+    minuterie = setTimeout(enregistrerEnTete, 400);
+  }
+  // Quitter un champ l'a déjà enregistré ; plus tard, la base de travail aurait pu changer.
+  onDestroy(() => clearTimeout(minuterie));
 
   // ------------------------------------------------------------ dossiers
 
@@ -254,12 +272,13 @@
 
   <section class="carte">
     <h2>En-tête des sujets PDF</h2>
-    <form onsubmit={(e) => { e.preventDefault(); enregistrerEnTete(); }}>
+    <p class="discret">Enregistré à mesure, dans la base de travail ({base.nom}).</p>
+    <form onsubmit={(e) => { e.preventDefault(); enregistrerEnTete(); }} oninput={enregistrerBientot} onchange={enregistrerEnTete}>
       <label>Organisme <input bind:value={organisme} class="large" placeholder="Ex. : Centre de formation de Lyon" /></label>
       <label>Titre <input bind:value={titre} class="large" placeholder="Ex. : Sécurité informatique – niveau 1" /></label>
       <label class="haut">Consignes <textarea bind:value={consignes} rows="2" class="large" placeholder="Ex. : Durée 30 minutes, calculatrice interdite."></textarea></label>
-      <div class="logo"><span>Logo</span><Images bind:images={logos} libelle={logos.length ? "Changer le logo" : "Ajouter un logo"} petit /></div>
-      <div><button type="submit" class="principal" disabled={!enTeteCharge}>Enregistrer l'en-tête</button></div>
+      <div class="logo"><span>Logo</span><Images bind:images={() => logos, changerLogo} libelle={logos.length ? "Changer le logo" : "Ajouter un logo"} petit /></div>
+      <p class="discret etat" role="status">{etatEnTete === "enregistre" ? "✓ En-tête enregistré" : etatEnTete === "echec" ? "L'en-tête n'a pas pu être enregistré." : ""}</p>
     </form>
   </section>
 
@@ -385,6 +404,9 @@
   }
   .court {
     width: 76px;
+  }
+  .etat {
+    min-height: 1.4em;
   }
   .logo {
     display: flex;

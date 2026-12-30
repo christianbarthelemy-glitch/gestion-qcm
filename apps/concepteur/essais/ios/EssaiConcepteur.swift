@@ -262,6 +262,10 @@ final class EssaiConcepteur: XCTestCase {
     func test3Paquet() {
         // 6. Paquet pour le Candidat.
         ouvrirSection("Paquet")
+        // Aucun domaine, puis tous : le paquet doit bien contenir les trois questions.
+        toucher("Aucun domaine")
+        capture("08-aucun-domaine")
+        toucher("Tous les domaines")
         saisir(deHautEnBas(app.secureTextFields, auMoins: 2)[0], motDePasse)
         saisir(deHautEnBas(app.secureTextFields, auMoins: 2)[1], motDePasse)
         toucher("Exporter le paquet n° 1")

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use qcm_core::{CritereSerie, Image};
+use qcm_core::{CritereSerie, Image, Media, Question};
 use qcm_interface::{CritereDto, ErreurApi, ImageDto, TypeDto};
 use qcm_pdf::{corrige, lire_copie, sujet, CopiePdf, EnTete};
 use rand::seq::SliceRandom;
@@ -81,6 +81,8 @@ pub struct QuestionTiree {
     niveau: u32,
     type_question: TypeDto,
     base: String,
+    /// La question a un son ou une vidéo, que le PDF ne contiendra pas.
+    medias: bool,
 }
 
 /// Tire les questions d'un sujet, dans toutes les bases ouvertes. Le concepteur peut ensuite
@@ -95,6 +97,7 @@ pub fn tirer_pdf(etat: State<'_, Etat>, critere: CritereDto) -> Reponse<Vec<Ques
                 let id = q.id.unwrap_or_default();
                 let (rang, _) = b.rang_id(id)?;
                 Ok(QuestionTiree {
+                    medias: !q.medias.is_empty() || q.reponses.iter().any(|r| !r.medias.is_empty()),
                     id,
                     enonce: q.enonce,
                     niveau: q.niveau,
@@ -108,6 +111,29 @@ pub fn tirer_pdf(etat: State<'_, Etat>, critere: CritereDto) -> Reponse<Vec<Ques
             })
             .collect()
     })
+}
+
+/// « son », « vidéo » ou les deux, pour remplacer sur le papier ce qui ne s'imprime pas.
+fn mention(medias: &[Media]) -> Option<&'static str> {
+    let videos = medias.iter().filter(|m| m.format.est_video()).count();
+    match (medias.len() - videos, videos) {
+        (0, 0) => None,
+        (_, 0) => Some("son à écouter"),
+        (0, _) => Some("vidéo à regarder"),
+        _ => Some("son et vidéo à suivre"),
+    }
+}
+
+/// Signale les sons et les vidéos dans le sujet : le formateur les passe à part.
+fn signaler_medias(q: &mut Question) {
+    if let Some(m) = mention(&q.medias) {
+        q.enonce = format!("{}\n\n[{m}]", q.enonce).trim_start().to_owned();
+    }
+    for r in &mut q.reponses {
+        if let Some(m) = mention(&r.medias) {
+            r.texte = format!("{}\n\n[{m}]", r.texte).trim_start().to_owned();
+        }
+    }
 }
 
 /// Écrit le sujet à remplir et son corrigé, avec les questions dans l'ordre donné et
@@ -128,6 +154,7 @@ pub fn generer_pdf(
             .iter()
             .map(|id| {
                 let mut q = b.question(*id)?;
+                signaler_medias(&mut q);
                 q.reponses.shuffle(&mut rng);
                 Ok(q)
             })
@@ -250,6 +277,27 @@ mod tests {
     }
 
     #[test]
+    fn les_medias_sont_signales_sur_le_papier() {
+        use qcm_core::{FormatMedia, Reponse as Prop, TypeQuestion};
+        let mut q = Question::nouvelle(
+            1,
+            1,
+            TypeQuestion::Unique,
+            "Que dit-il ?",
+            vec![Prop::texte("", true), Prop::texte("non", false)],
+        );
+        q.medias
+            .push(Media::nouveau("a.mp3", FormatMedia::Mp3, vec![]));
+        q.reponses[0]
+            .medias
+            .push(Media::nouveau("b.mp4", FormatMedia::Mp4, vec![]));
+        signaler_medias(&mut q);
+        assert_eq!(q.enonce, "Que dit-il ?\n\n[son à écouter]");
+        assert_eq!(q.reponses[0].texte, "[vidéo à regarder]");
+        assert_eq!(q.reponses[1].texte, "non");
+    }
+
+    #[test]
     fn un_sujet_reste_corrigeable_apres_renumerotation() {
         use qcm_core::{Base, Question, Reponse as Prop, TypeQuestion};
         let mut base = Base::en_memoire().unwrap();
@@ -268,7 +316,7 @@ mod tests {
         }
         let mut bases = Bases::default();
         bases.ajouter("/a.db".into(), base).unwrap();
-        let questions = bases.questions_actives(&[]).unwrap();
+        let questions = bases.questions_actives(None).unwrap();
         let octets = sujet(&EnTete::default(), &questions).unwrap();
 
         // Après l'impression : A et D sont supprimées, une autre question est créée.

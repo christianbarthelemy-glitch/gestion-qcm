@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use qcm_core::{
-    Base, CritereSerie, Erreur, ErreurTirage, FiltreQuestions, FormatImage, Image, NouvelExport,
-    Question, Reponse, TypeQuestion,
+    Base, CritereSerie, Erreur, ErreurTirage, ErreurValidation, FiltreQuestions, FormatImage,
+    FormatMedia, Image, Media, NouvelExport, Question, Reponse, TypeQuestion,
 };
 use rand::rngs::StdRng;
 use rand::SeedableRng;
@@ -537,4 +537,75 @@ fn classer_plusieurs_questions_a_la_fois() {
     assert!(base.classer_questions(&ids, None, Some(0)).is_err());
     assert!(base.classer_questions(&ids, Some(999), None).is_err());
     assert_eq!(classement(&base), [(b, 1), (b, 3), (a, 3)]);
+}
+
+fn son(nom: &str, contenu: &[u8]) -> Media {
+    Media::nouveau(nom, FormatMedia::Mp3, [b"ID3", contenu].concat())
+}
+
+#[test]
+fn medias_gardes_deplaces_et_retires() {
+    let mut base = Base::en_memoire().unwrap();
+    let d = base.creer_domaine("Langues", "").unwrap().id;
+    let mut q = question_simple(d, 1, "Que dit cette personne ?");
+    q.medias.push(son("enonce.mp3", b"bonjour"));
+    q.reponses[0].medias.push(son("a.mp3", b"hello"));
+    q.reponses[1].texte.clear();
+    q.reponses[1].medias.push(son("b.mp3", b"goodbye"));
+    let id = base.creer_question(&q).unwrap();
+
+    let mut lue = base.question(id).unwrap();
+    assert_eq!(lue.medias[0].donnees, None, "le contenu se lit à part");
+    assert_eq!(lue.medias[0].taille, 10);
+    let contenu = |base: &Base, m: &Media| base.contenu_media(m.id.unwrap()).unwrap();
+    assert_eq!(contenu(&base, &lue.medias[0]), b"ID3bonjour");
+    assert_eq!(
+        base.resumes(&FiltreQuestions::default()).unwrap()[0].nb_medias,
+        3
+    );
+    assert_eq!(
+        base.signatures_fichiers().unwrap()[&id],
+        lue.signature_fichiers()
+    );
+
+    // Propositions échangées, un son retiré, un autre ajouté : les autres suivent.
+    let (enonce, a) = (lue.medias[0].id, lue.reponses[0].medias[0].id);
+    lue.reponses.swap(0, 1);
+    lue.reponses[0].medias = vec![son("c.mp3", b"thanks")];
+    base.modifier_question(&lue).unwrap();
+    let relue = base.question(id).unwrap();
+    assert_eq!(relue.medias[0].id, enonce);
+    assert_eq!(relue.reponses[1].medias[0].id, a);
+    assert_eq!(contenu(&base, &relue.reponses[1].medias[0]), b"ID3hello");
+    assert_eq!(contenu(&base, &relue.reponses[0].medias[0]), b"ID3thanks");
+    assert_eq!(
+        base.resumes(&FiltreQuestions::default()).unwrap()[0].nb_medias,
+        3
+    );
+
+    // Le média d'une autre question est refusé, et rien ne change.
+    let mut autre = question_simple(d, 1, "Autre");
+    autre.id = Some(base.creer_question(&autre).unwrap());
+    autre.medias = relue.medias.clone();
+    assert!(base.modifier_question(&autre).is_err());
+    assert_eq!(contenu(&base, &relue.medias[0]), b"ID3bonjour");
+
+    base.supprimer_question(id).unwrap();
+    assert!(base.contenu_media(enonce.unwrap()).is_err());
+}
+
+#[test]
+fn media_illisible_refuse() {
+    let mut base = Base::en_memoire().unwrap();
+    let d = base.creer_domaine("Langues", "").unwrap().id;
+    let mut q = question_simple(d, 1, "Q");
+    q.medias.push(Media::nouveau(
+        "faux.mp3",
+        FormatMedia::Mp3,
+        b"bonjour".to_vec(),
+    ));
+    assert!(matches!(
+        base.creer_question(&q),
+        Err(Erreur::Validation(e)) if e == [ErreurValidation::MediaFormatInconnu { nom: "faux.mp3".into() }]
+    ));
 }

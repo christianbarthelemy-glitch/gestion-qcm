@@ -2,12 +2,16 @@
 
 use std::fmt;
 
+use crate::media::{FormatMedia, Media};
 use crate::modele::{FormatImage, Image, Question, TypeQuestion};
 
 pub const REPONSES_MIN: usize = 2;
 pub const REPONSES_MAX: usize = 8;
 /// Taille maximale d'une image : 5 Mo.
 pub const TAILLE_IMAGE_MAX: usize = 5 * 1024 * 1024;
+/// Taille maximale d'un son ou d'une vidéo : 100 Mo. Il est lu en entier en mémoire, aussi sur
+/// un téléphone.
+pub const TAILLE_MEDIA_MAX: usize = 100 * 1024 * 1024;
 
 /// Une règle non respectée. `reponse` est le rang (à partir de 1) de la réponse concernée.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +26,9 @@ pub enum ErreurValidation {
     ImageVide { nom: String },
     ImageTropGrande { nom: String, taille: usize },
     ImageFormatIncoherent { nom: String },
+    MediaVide { nom: String },
+    MediaTropGrand { nom: String, taille: usize },
+    MediaFormatInconnu { nom: String },
 }
 
 impl fmt::Display for ErreurValidation {
@@ -39,7 +46,7 @@ impl fmt::Display for ErreurValidation {
             ),
             Self::ReponseVide { reponse } => write!(
                 f,
-                "La proposition {} n'a ni texte ni image.",
+                "La proposition {} n'a ni texte, ni image, ni média.",
                 lettre(*reponse)
             ),
             Self::UniqueSansExactementUneBonne { bonnes } => write!(
@@ -61,6 +68,17 @@ impl fmt::Display for ErreurValidation {
                 f,
                 "Le contenu de l'image « {nom} » n'est pas un PNG ou un JPEG valide."
             ),
+            Self::MediaVide { nom } => write!(f, "Le fichier « {nom} » est vide."),
+            Self::MediaTropGrand { nom, taille } => write!(
+                f,
+                "Le fichier « {nom} » fait {} Mo ; la limite est de {} Mo.",
+                taille.div_ceil(1024 * 1024),
+                TAILLE_MEDIA_MAX / (1024 * 1024)
+            ),
+            Self::MediaFormatInconnu { nom } => write!(
+                f,
+                "Le fichier « {nom} » n'est pas un son (MP3, M4A, WAV, Ogg) ou une vidéo (MP4, WebM) que le logiciel sait lire."
+            ),
         }
     }
 }
@@ -74,7 +92,8 @@ fn lettre(rang: usize) -> char {
 pub fn valider(question: &Question) -> Result<(), Vec<ErreurValidation>> {
     let mut erreurs = Vec::new();
 
-    if question.enonce.trim().is_empty() && question.images.is_empty() {
+    if question.enonce.trim().is_empty() && question.images.is_empty() && question.medias.is_empty()
+    {
         erreurs.push(ErreurValidation::EnonceVide);
     }
     if question.niveau < 1 {
@@ -90,7 +109,8 @@ pub fn valider(question: &Question) -> Result<(), Vec<ErreurValidation>> {
     }
 
     for (rang, reponse) in question.reponses.iter().enumerate() {
-        if reponse.texte.trim().is_empty() && reponse.images.is_empty() {
+        if reponse.texte.trim().is_empty() && reponse.images.is_empty() && reponse.medias.is_empty()
+        {
             erreurs.push(ErreurValidation::ReponseVide { reponse: rang + 1 });
         }
         reponse
@@ -102,6 +122,13 @@ pub fn valider(question: &Question) -> Result<(), Vec<ErreurValidation>> {
         .images
         .iter()
         .for_each(|i| valider_image(i, &mut erreurs));
+
+    question
+        .medias
+        .iter()
+        .chain(question.reponses.iter().flat_map(|r| &r.medias))
+        .filter_map(|m| valider_media(m).err())
+        .for_each(|e| erreurs.push(e));
 
     let bonnes = question.reponses.iter().filter(|r| r.correcte).count();
     match question.type_question {
@@ -118,6 +145,23 @@ pub fn valider(question: &Question) -> Result<(), Vec<ErreurValidation>> {
         Ok(())
     } else {
         Err(erreurs)
+    }
+}
+
+/// Vérifie un média à enregistrer ; un média déjà dans la base l'a été en y entrant.
+pub fn valider_media(media: &Media) -> Result<(), ErreurValidation> {
+    let nom = media.nom.clone();
+    match &media.donnees {
+        None => Ok(()),
+        Some(d) if d.is_empty() => Err(ErreurValidation::MediaVide { nom }),
+        Some(d) if d.len() > TAILLE_MEDIA_MAX => Err(ErreurValidation::MediaTropGrand {
+            nom,
+            taille: d.len(),
+        }),
+        Some(d) if FormatMedia::detecter(d) != Some(media.format) => {
+            Err(ErreurValidation::MediaFormatInconnu { nom })
+        }
+        Some(_) => Ok(()),
     }
 }
 
@@ -191,7 +235,7 @@ mod tests {
     fn les_propositions_sont_designees_par_une_lettre() {
         assert_eq!(
             ErreurValidation::ReponseVide { reponse: 2 }.to_string(),
-            "La proposition B n'a ni texte ni image."
+            "La proposition B n'a ni texte, ni image, ni média."
         );
     }
 
