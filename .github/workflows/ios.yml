@@ -26,7 +26,7 @@ on:
         type: string
         required: true
       appareils:
-        description: modèles simulés pour l'essai, séparés par des virgules
+        description: modèles simulés pour l'essai, en liste JSON
         type: string
         required: true
       mac:
@@ -89,22 +89,54 @@ jobs:
           name: installeur-ios-${{ inputs.appli }}
           path: livrables/*.ipa
           if-no-files-found: error
-      # Dans le même travail que la fabrication : les Mac de GitHub se font parfois attendre.
-      - name: Essai sur appareils simulés
-        timeout-minutes: 100
-        run: |
-          IFS=, read -ra modeles <<< "${{ inputs.appareils }}"
+      # En archive : un artefact perd sinon le droit d'exécuter les fichiers.
+      - run: |
           appli=$(find apps/${{ inputs.appli }}/src-tauri/gen/apple/build/{arm64-sim,x86_64} -maxdepth 1 -name '*.app' 2>/dev/null | head -1)
-          echecs=0
-          for modele in "${modeles[@]}"; do
-            "apps/${{ inputs.appli }}/essais/${{ inputs.essai }}" \
-              "$appli" "$modele" "captures/$modele" || echecs=$((echecs + 1))
-          done
-          exit "$echecs"
+          tar -chf simulateur.tar -C "$(dirname "$appli")" "$(basename "$appli")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulateur-ios-${{ inputs.appli }}
+          path: simulateur.tar
+          if-no-files-found: error
+
+  # Un Mac par appareil : enchaînés sur le même, les essais finissaient par dépasser les délais.
+  essai:
+    name: essai (${{ matrix.appareil }})
+    needs: ipa
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        appareil: ${{ fromJSON(inputs.appareils) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: XcodeGen
+        run: |
+          mkdir -p "$RUNNER_TEMP/outils" && cd "$RUNNER_TEMP/outils"
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip
+          chmod +x xcodegen/bin/*
+          echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulateur-ios-${{ inputs.appli }}
+      # Tout ce qui charge le Mac se fait avant d'allumer l'appareil simulé.
+      - name: Préparation
+        run: |
+          mkdir simulateur && tar -xf simulateur.tar -C simulateur
+          cargo build -q -p qcm-paquet --example essai_android
+          sudo mdutil -a -i off || true
+      - name: Essai
+        run: |
+          "apps/${{ inputs.appli }}/essais/${{ inputs.essai }}" \
+            "$(find "$PWD/simulateur" -maxdepth 2 -name '*.app' | head -1)" "${{ matrix.appareil }}" "captures/${{ matrix.appareil }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: captures-ios-${{ inputs.appli }}
+          name: captures-ios-${{ inputs.appli }}-${{ matrix.appareil }}
           path: captures
       # PROVISOIRE : captures lisibles dans le journal.
       - if: always() && inputs.appli == 'concepteur'

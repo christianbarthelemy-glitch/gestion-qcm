@@ -82,7 +82,7 @@ jobs:
       icone: icon.png
       couleur: "#2359C4"
       essai: ipad/essai.sh
-      appareils: iPad (A16)
+      appareils: '["iPad (A16)"]'
 
   ios-concepteur:
     if: github.event_name == 'push'
@@ -93,7 +93,7 @@ jobs:
       icone: mobile.png
       couleur: "#1E7A46"
       essai: ios/essai.sh
-      appareils: iPhone 17,iPad (A16)
+      appareils: '["iPhone 17", "iPad (A16)"]'
 
   # Ubuntu 22.04 : les paquets fonctionnent aussi sur les distributions plus récentes.
   installeurs-linux:
