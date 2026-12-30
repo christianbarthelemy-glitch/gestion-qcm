@@ -36,8 +36,13 @@ essayer() {
     CODE_SIGNING_ALLOWED=NO
 }
 # Sur un Mac chargé, XCTest renonce parfois avant même d'ouvrir l'application : dans ce seul cas,
-# sans aucune capture, on recommence une fois.
-essayer || { [ ! -f "$CAPTURES/01-accueil.png" ] && [ ! -f "$CAPTURES/echec.txt" ] && essayer; } || { cat "$CAPTURES/echec.txt"; exit 1; }
+# sans capture de l'accueil, on recommence une fois.
+jamais_ouverte() {
+  [ ! -f "$CAPTURES/01-accueil.png" ] || return 1
+  ! ls "$CAPTURES"/echec*.txt >/dev/null 2>&1 || grep -q "Failed to launch" "$CAPTURES"/echec*.txt || return 1
+  rm -f "$CAPTURES"/echec*
+}
+essayer || { jamais_ouverte && essayer; } || { cat "$CAPTURES/echec.txt"; exit 1; }
 
 # La copie, prise dans le dossier visible depuis Fichiers, se corrige comme dans le Concepteur.
 copies=("$documents/Copies QCM/"*.qcmr)
