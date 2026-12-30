@@ -34,6 +34,9 @@ const MASQUE: [u8; 32] = *b"qcm-candidat:cle-du-paquet:v1:!!";
 /// Nom du paquet installé, dans le dossier du logiciel.
 const FICHIER_PAQUET: &str = "paquet.qcmp";
 
+/// Copie du paquet choisi sur iPad, le temps de saisir son mot de passe.
+const FICHIER_A_INSTALLER: &str = "a-installer.qcmp";
+
 fn masquer(cle: &[u8; 32]) -> Zeroizing<Vec<u8>> {
     Zeroizing::new(cle.iter().zip(MASQUE).map(|(a, b)| a ^ b).collect())
 }
@@ -179,6 +182,21 @@ fn lire_fichier_choisi(app: &AppHandle, chemin: &str) -> std::io::Result<Vec<u8>
     }
 }
 
+/// Sur iPad, le sélecteur donne une copie provisoire, que le système peut effacer avant que le
+/// formateur ait saisi le mot de passe : on la met à l'abri. Renvoie le chemin à installer.
+#[tauri::command(async)]
+fn garder_fichier(app: AppHandle, chemin: String) -> Reponse<String> {
+    if !cfg!(target_os = "ios") {
+        return Ok(chemin);
+    }
+    let octets = lire_fichier_choisi(&app, &chemin)
+        .map_err(|e| ErreurApi::simple(format!("Impossible de lire le fichier : {e}")))?;
+    let copie = dossier_paquet(&app)?.join(FICHIER_A_INSTALLER);
+    fs::write(&copie, octets)
+        .map_err(|e| ErreurApi::simple(format!("Impossible de copier le paquet : {e}")))?;
+    Ok(copie.to_string_lossy().into_owned())
+}
+
 /// Installe un paquet avec son mot de passe, saisi par le formateur. Seule la clé qui en
 /// découle est conservée sur le poste, pas le mot de passe.
 #[tauri::command(async)]
@@ -202,6 +220,8 @@ fn installer_paquet(
         ecrire(FICHIER_PAQUET, &octets)?;
         ecrire("paquet.cle", &masquer(paquet.cle().octets()))?;
         *actuel = Some(paquet);
+        // Absent ailleurs que sur iPad.
+        let _ = fs::remove_file(dossier.join(FICHIER_A_INSTALLER));
     }
     *verrou(&etat.serie)? = None;
     info(etat)
@@ -592,6 +612,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             info,
+            garder_fichier,
             installer_paquet,
             disponibles,
             demarrer_test,
