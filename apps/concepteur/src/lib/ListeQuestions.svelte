@@ -1,9 +1,10 @@
 <script lang="ts">
   // Liste des questions avec filtres, activation, suppression et modification groupée.
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { appareil, surRetour } from "./appareil.svelte";
   import { api, enErreur, type Domaine, type InfoBase, type Resume } from "./api";
   import { dossiers } from "./dossiers.svelte";
-  import { effacerFiltres, filtres, selection } from "./filtres.svelte";
+  import { derniere, effacerFiltres, filtres, selection } from "./filtres.svelte";
   import { analyser, correspond, decrire, SEPARATEUR_DEFAUT, texteCherchable } from "./recherche";
   import Confirmation from "@qcm/commun/Confirmation.svelte";
 
@@ -29,6 +30,16 @@
   } = $props();
 
   let aSupprimer = $state<Resume | null>(null);
+  surRetour(() => aSupprimer !== null, () => (aSupprimer = null));
+  /** Petit écran : seul « Contient » reste affiché quand les autres filtres sont repliés. */
+  let deplies = $state(false);
+  let liste = $state<HTMLElement>();
+
+  // Au retour d'une question, la liste se replace sur elle.
+  onMount(() => {
+    if (derniere.id !== null) liste?.querySelector(`[data-id="${derniere.id}"]`)?.scrollIntoView({ block: "center" });
+    derniere.id = null;
+  });
   let erreur = $state("");
 
   const nomDomaine = $derived(new Map(domaines.map((d) => [d.id, d.nom])));
@@ -61,6 +72,12 @@
   const filtree = $derived(
     domaineChoisi !== null || baseChoisie !== null || niveauxChoisis.length > 0 || !filtres.inactives ||
       avec.length > 0 || sans.length > 0,
+  );
+
+  /** Filtres actifs parmi ceux que le petit écran replie. */
+  const replies = $derived(
+    [domaineChoisi !== null, baseChoisie !== null, niveauxChoisis.length > 0, !filtres.inactives, sans.length > 0]
+      .filter(Boolean).length,
   );
 
   const titre = $derived(
@@ -180,7 +197,7 @@
   }
 </script>
 
-<section class="carte">
+<section class="carte liste-questions" bind:this={liste}>
   <header>
     <div>
       <h2>{titre}</h2>
@@ -191,7 +208,7 @@
       title={domaines.length === 0 ? "Créez d'abord un domaine" : ""}>+ Nouvelle question</button>
   </header>
 
-  <div class="filtres">
+  <div class={["filtres", { repli: !deplies }]}>
     <label>Domaine
       <select value={domaineChoisi ?? ""} onchange={(e) => onDomaine(e.currentTarget.value === "" ? null : Number(e.currentTarget.value))}>
         <option value="">Tous</option>
@@ -220,15 +237,18 @@
     <label class="case"><input type="checkbox" bind:checked={filtres.inactives} /> Afficher les questions désactivées</label>
   </div>
 
-  <div class="filtres">
+  <div class="filtres mots-cles">
     <label class="mots">Contient
       <input type="search" bind:value={filtres.avec} placeholder={`boucle while ${separateur} "pour chaque"`} />
     </label>
-    <label class="mots">Ne contient pas
+    {#if appareil.petit}
+      <button aria-expanded={deplies} onclick={() => (deplies = !deplies)}>Filtres{replies ? ` (${replies})` : ""}</button>
+    {/if}
+    <label class={["mots", { repli: !deplies }]}>Ne contient pas
       <input type="search" bind:value={filtres.sans} placeholder={`mots interdits, séparés par ${separateur}`} />
     </label>
   </div>
-  <div class="filtres">
+  <div class={["filtres", { repli: !deplies }]}>
     <p class="discret comprise" aria-live="polite">
       {#if avec.length || sans.length}
         {#if avec.length}Contient : <strong>{decrire(avec)}</strong>.{/if}
@@ -257,13 +277,13 @@
   {/if}
 
   {#if domaines.length === 0}
-    <p class="vide">Commencez par créer un domaine dans la colonne de gauche, par exemple « Réseaux ».</p>
+    <p class="vide">Commencez par créer un domaine dans {appareil.petit ? "« Bases et domaines »" : "la colonne de gauche"}, par exemple « Réseaux ».</p>
   {:else if visibles.length === 0 && resumes.length > 0}
     <p class="vide">Aucune question ne correspond aux filtres.</p>
   {:else if visibles.length === 0}
     <p class="vide">Aucune question pour le moment. Utilisez « Nouvelle question » pour en créer une.</p>
   {:else}
-    <div class="groupe" role="group" aria-label="Modifier plusieurs questions">
+    <div class={["groupe", { "sans-choix": choisies.length === 0 }]} role="group" aria-label="Modifier plusieurs questions">
       <button onclick={() => toutCocher(true)} disabled={toutes}>Tout sélectionner</button>
       <button onclick={() => toutCocher(false)} disabled={choisies.length === 0}>Tout désélectionner</button>
       <span class={["nombre", { discret: choisies.length === 0 }]} aria-live="polite">
@@ -302,7 +322,7 @@
         </thead>
         <tbody>
           {#each visibles as r (r.id)}
-            <tr class={{ desactivee: !r.active, choisie: selection.has(r.id) }}>
+            <tr data-id={r.id} class={{ desactivee: !r.active, choisie: selection.has(r.id) }}>
               <td class="cocher">
                 <label>
                   <input type="checkbox" checked={selection.has(r.id)} aria-label={`Sélectionner la question n° ${r.numero}`}
@@ -318,12 +338,12 @@
                 {#if plusieursBases}<span class="badge base" title={`Base : ${r.base}`}>{r.base.replace(/\.db$/i, "")}</span>{/if}
                 {#if r.nb_images > 0}<span class="badge">{r.nb_images} image{r.nb_images > 1 ? "s" : ""}</span>{/if}
               </td>
-              {#if domaineChoisi === null}<td>{nomDomaine.get(r.domaine_id)}</td>{/if}
-              <td>{r.niveau}</td>
-              <td>{r.type_question === "unique" ? "Réponse unique" : "Réponses multiples"}</td>
-              <td>{r.nb_reponses}</td>
+              {#if domaineChoisi === null}<td class="c-domaine">{nomDomaine.get(r.domaine_id)}</td>{/if}
+              <td class="c-niveau">{r.niveau}</td>
+              <td class="c-type">{r.type_question === "unique" ? "Réponse unique" : "Réponses multiples"}</td>
+              <td class="c-props">{r.nb_reponses}</td>
               <td class="actions">
-                <button onclick={() => onModifier(r.id)}>Modifier</button>
+                <button class="modifier" onclick={() => onModifier(r.id)}>Modifier</button>
                 <button onclick={() => basculer(r)}>{r.active ? "Désactiver" : "Activer"}</button>
                 <button class="danger" onclick={() => (aSupprimer = r)}>Supprimer</button>
               </td>

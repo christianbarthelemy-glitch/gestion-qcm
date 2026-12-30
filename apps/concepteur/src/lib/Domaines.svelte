@@ -1,5 +1,6 @@
 <script lang="ts">
   // Liste des domaines : sélection, ajout, renommage et suppression (si vide).
+  import { surRetour } from "./appareil.svelte";
   import { api, enErreur, type Domaine } from "./api";
   import Confirmation from "@qcm/commun/Confirmation.svelte";
 
@@ -23,6 +24,7 @@
   let nomEdite = $state("");
   let aSupprimer = $state<Domaine | null>(null);
   let erreur = $state("");
+  surRetour(() => aSupprimer !== null, () => (aSupprimer = null));
 
   const total = $derived([...nombres.values()].reduce((a, b) => a + b, 0));
 
@@ -171,6 +173,13 @@
   .avec-actions:focus-within .actions {
     display: flex;
     gap: 4px;
+  }
+  /* Au doigt, pas de survol : les actions restent affichées. */
+  @media (hover: none) {
+    .avec-actions .actions {
+      display: flex;
+      gap: 4px;
+    }
   }
   .lien.danger {
     color: var(--danger);

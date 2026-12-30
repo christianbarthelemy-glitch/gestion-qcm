@@ -13,6 +13,20 @@
   let erreur = $state("");
   let selecteur: HTMLInputElement;
 
+  /** Une photo de téléphone dépasse souvent la limite : elle est réduite plutôt que refusée. */
+  async function reduire(fichier: File): Promise<File> {
+    const photo = await createImageBitmap(fichier);
+    const echelle = Math.min(1, 2000 / Math.max(photo.width, photo.height));
+    const toile = document.createElement("canvas");
+    toile.width = Math.round(photo.width * echelle);
+    toile.height = Math.round(photo.height * echelle);
+    toile.getContext("2d")!.drawImage(photo, 0, 0, toile.width, toile.height);
+    photo.close();
+    const contenu = await new Promise<Blob | null>((fini) => toile.toBlob(fini, "image/jpeg", 0.85));
+    if (!contenu) throw new Error("image illisible");
+    return new File([contenu], fichier.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+  }
+
   function lire(fichier: File): Promise<ImageQcm> {
     return new Promise((resolve, reject) => {
       const lecteur = new FileReader();
@@ -33,10 +47,13 @@
   async function ajouter(e: Event) {
     erreur = "";
     const fichiers = Array.from((e.currentTarget as HTMLInputElement).files ?? []);
-    for (const fichier of fichiers) {
+    for (let fichier of fichiers) {
       if (!["image/png", "image/jpeg"].includes(fichier.type)) {
         erreur = `« ${fichier.name} » n'est pas une image PNG ou JPEG.`;
         continue;
+      }
+      if (fichier.type === "image/jpeg" && fichier.size > TAILLE_MAX) {
+        fichier = await reduire(fichier).catch(() => fichier);
       }
       if (fichier.size > TAILLE_MAX) {
         erreur = `« ${fichier.name} » dépasse 5 Mo.`;

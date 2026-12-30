@@ -1,6 +1,6 @@
 [package]
 name = "qcm-concepteur"
-version = "0.6.0"
+version = "0.7.0"
 description = "Logiciel Concepteur : gestion des questions de QCM"
 edition.workspace = true
 license.workspace = true
@@ -25,3 +25,15 @@ serde = { version = "1", features = ["derive"] }
 base64 = "0.22"
 rand = "0.9"
 zeroize = { version = "1", features = ["serde"] }
+
+# Android et iOS : lecture des fichiers choisis (adresses content:// et file://).
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-fs = "2"
+
+# iPhone et iPad : feuille de partage.
+[target.'cfg(target_os = "ios")'.dependencies]
+libc = "0.2"
+objc2 = "0.6"
+objc2-core-foundation = "0.3"
+objc2-foundation = "0.3"
+objc2-ui-kit = "0.3"

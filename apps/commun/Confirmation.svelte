@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { horsPage } from "./horsPage";
+
   // Fenêtre de confirmation avant une action qui ne peut pas être annulée.
   let {
     titre,
@@ -24,7 +26,7 @@
 
 <svelte:window onkeydown={touche} />
 
-<div class="voile" role="presentation" onclick={onAnnuler}>
+<div class="voile" role="presentation" {@attach horsPage} onclick={onAnnuler}>
   <div
     class="carte fenetre"
     role="alertdialog"
@@ -55,6 +57,7 @@
   .fenetre {
     width: min(440px, 90vw);
     padding: 20px;
+    outline: none;
   }
   p {
     margin: 12px 0 20px;

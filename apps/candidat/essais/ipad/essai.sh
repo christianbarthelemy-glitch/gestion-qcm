@@ -25,9 +25,24 @@ mkdir -p "$documents"
 cp /tmp/essai/*.qcmp "$documents/"
 
 (cd "$ICI" && xcodegen -q)
-TEST_RUNNER_CAPTURES="$CAPTURES" xcodebuild test -quiet -project "$ICI/EssaiCandidat.xcodeproj" \
-  -scheme EssaiCandidat -destination "id=$ipad" -derivedDataPath /tmp/essai-xcode \
-  CODE_SIGNING_ALLOWED=NO || { cat "$CAPTURES/echec.txt"; exit 1; }
+# Le tout premier lancement peut dépasser le délai de XCTest sur un appareil simulé froid.
+xcrun simctl launch "$ipad" fr.qcm.candidat
+sleep 15
+xcrun simctl terminate "$ipad" fr.qcm.candidat
+
+essayer() {
+  TEST_RUNNER_CAPTURES="$CAPTURES" xcodebuild test -quiet -project "$ICI/EssaiCandidat.xcodeproj" \
+    -scheme EssaiCandidat -destination "id=$ipad" -derivedDataPath /tmp/essai-xcode \
+    CODE_SIGNING_ALLOWED=NO
+}
+# Sur un Mac chargé, XCTest renonce parfois avant même d'ouvrir l'application : dans ce seul cas,
+# sans capture de l'accueil, on recommence une fois.
+jamais_ouverte() {
+  [ ! -f "$CAPTURES/01-accueil.png" ] || return 1
+  ! ls "$CAPTURES"/echec*.txt >/dev/null 2>&1 || grep -q "Failed to launch" "$CAPTURES"/echec*.txt || return 1
+  rm -f "$CAPTURES"/echec*
+}
+essayer || { jamais_ouverte && essayer; } || { cat "$CAPTURES/echec.txt"; exit 1; }
 
 # La copie, prise dans le dossier visible depuis Fichiers, se corrige comme dans le Concepteur.
 copies=("$documents/Copies QCM/"*.qcmr)

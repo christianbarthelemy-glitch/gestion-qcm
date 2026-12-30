@@ -8,10 +8,11 @@ use qcm_paquet::{
     MOT_DE_PASSE_MIN,
 };
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
 use crate::dto::{ErreurApi, ReglagesDto, TypeDto};
+use crate::fichiers::lire_choisi;
 use crate::{Etat, Reponse};
 
 /// Titre affiché par le Candidat, retenu d'un export à l'autre.
@@ -100,7 +101,7 @@ impl From<qcm_core::LigneExport> for LigneExportDto {
 }
 
 /// Fabrique le paquet chiffré avec les questions actives des domaines choisis.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn exporter_paquet(etat: State<'_, Etat>, demande: DemandeExport) -> Reponse<LigneExportDto> {
     let type_paquet = TypePaquet::from(demande.type_paquet);
     // Questions de toutes les bases ouvertes ; titre, numéro et historique : base de travail.
@@ -177,13 +178,16 @@ pub struct PaquetVerifie {
 
 /// Ouvre un paquet comme le ferait le logiciel Candidat : mot de passe, intégrité, chaque
 /// question.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn verifier_paquet(
+    app: AppHandle,
     etat: State<'_, Etat>,
     chemin: String,
     mot_de_passe: Zeroizing<String>,
 ) -> Reponse<PaquetVerifie> {
-    let octets = fs::read(&chemin).map_err(|e| erreur_fichier("de lire le paquet", e))?;
+    let octets = lire_choisi(&app, &chemin)
+        .1
+        .map_err(|e| erreur_fichier("de lire le paquet", e))?;
     let paquet = PaquetOuvert::ouvrir(&octets, &mot_de_passe)?;
     for rang in 0..paquet.nombre_questions() {
         paquet.question(rang)?;
@@ -277,16 +281,17 @@ fn corriger_copie(etat: &Etat, octets: &[u8]) -> Reponse<CopieCorrigee> {
 }
 
 /// Déchiffre et corrige des copies d'examen (fichiers `.qcmr` rapportés des postes candidats).
-#[tauri::command]
-pub fn corriger_copies(etat: State<'_, Etat>, chemins: Vec<String>) -> Reponse<Vec<CopieCorrigee>> {
+#[tauri::command(async)]
+pub fn corriger_copies(
+    app: AppHandle,
+    etat: State<'_, Etat>,
+    chemins: Vec<String>,
+) -> Reponse<Vec<CopieCorrigee>> {
     Ok(chemins
         .into_iter()
         .map(|chemin| {
-            let nom_fichier = std::path::Path::new(&chemin)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| chemin.clone());
-            let resultat = fs::read(&chemin)
+            let (nom_fichier, octets) = lire_choisi(&app, &chemin);
+            let resultat = octets
                 .map_err(|e| erreur_fichier("de lire la copie", e))
                 .and_then(|octets| corriger_copie(&etat, &octets));
             match resultat {

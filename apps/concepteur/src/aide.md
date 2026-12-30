@@ -2,6 +2,17 @@
 
 Le Concepteur sert à rédiger les questions, à les essayer, à produire des sujets PDF et à exporter des paquets chiffrés pour le logiciel Candidat. Les questions sont rangées dans des **bases** (fichiers `.db`), par **domaine** (Réseaux, Sécurité…) et par **niveau** (1, 2, 3…).
 
+## Sur téléphone et tablette
+
+Le logiciel est le même que sur ordinateur, avec les mêmes fichiers. Quelques différences :
+
+- **Affichage** : dans les réglages (roue dentée), choisissez « Automatique », « Petit écran » (tout sur une colonne, pour un téléphone tenu debout) ou « Grand écran » (comme sur ordinateur).
+- **Petit écran** : les bases et les domaines sont derrière le bouton « Bases et domaines », et les filtres derrière « Filtres ». Touchez l'énoncé d'une question pour la modifier.
+- **Ouvrir…** montre les bases gardées par l'application. « Importer un fichier… » y ajoute une copie d'un fichier `.db` reçu par messagerie, câble ou clé USB ; le fichier d'origine n'est plus lié à cette copie. « Effacer » supprime définitivement une base de l'appareil.
+- **Envoyer une copie…**, dans les réglages, transmet la base de travail à un ordinateur ou à un collègue. Faites-le régulièrement : désinstaller l'application efface ses bases.
+- **Sujets PDF et paquets** : ils sont enregistrés dans `Documents/QCM Concepteur` sous Android, et dans l'app Fichiers (« QCM Concepteur ») sur iPhone et iPad. Un bouton « Envoyer… » apparaît après leur création.
+- **Ordre d'un sujet PDF** : faites glisser une question par sa poignée ⠿, ou utilisez les flèches.
+
 ## Bases ouvertes
 
 Vous pouvez ouvrir autant de bases que vous voulez en même temps. Elles sont listées en haut à gauche de l'onglet « Questions ».
@@ -106,9 +117,10 @@ L'onglet **Paquet candidat** exporte les questions actives de toutes les bases o
 
 ## Réglages (roue dentée)
 
-- **Base de travail** : en ouvrir une autre, en créer une, ou la déplacer dans un autre dossier.
+- **Affichage** (téléphone et tablette) : automatique, petit écran ou grand écran.
+- **Base de travail** : en ouvrir une autre, en créer une, ou la déplacer dans un autre dossier (sur téléphone et tablette : la renommer ou en envoyer une copie).
 - **En-tête des sujets PDF** : organisme, titre, consignes et logo.
-- **Dossiers par défaut** pour les PDF, les bases et les paquets.
+- **Dossiers par défaut** (ordinateur) pour les PDF, les bases et les paquets.
 - **Recherche de questions** : le signe qui veut dire « OU » entre deux mots clés.
 - **Fusionner des bases** dans une nouvelle : les doublons exacts sont écartés, les questions de même énoncé mais différentes sont signalées « à vérifier ».
 - **Diviser la base de travail** : une nouvelle base par domaine, ou une base avec une sélection de domaines et de niveaux.

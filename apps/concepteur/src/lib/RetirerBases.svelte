@@ -1,5 +1,6 @@
 <script lang="ts">
   // Choix des bases à retirer de la liste. Les fichiers ne sont ni modifiés ni supprimés.
+  import { horsPage } from "@qcm/commun/horsPage";
   import type { InfoBase } from "./api";
 
   let {
@@ -18,11 +19,11 @@
 
 <svelte:window onkeydown={(e) => e.key === "Escape" && onAnnuler()} />
 
-<div class="voile" role="presentation" onclick={onAnnuler}>
+<div class="voile" role="presentation" {@attach horsPage} onclick={onAnnuler}>
   <div class="carte fenetre" role="dialog" aria-modal="true" aria-labelledby="retrait-titre" tabindex="-1"
     onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
     <h3 id="retrait-titre">Retirer des bases de la liste</h3>
-    <p class="discret">Cochez les bases à retirer. Leurs fichiers restent sur l'ordinateur : «&nbsp;Ouvrir…&nbsp;» les remet dans la liste.</p>
+    <p class="discret">Cochez les bases à retirer. Leurs fichiers restent sur l'appareil : «&nbsp;Ouvrir…&nbsp;» les remet dans la liste.</p>
     <ul>
       {#each bases as b (b.uid)}
         <li>
@@ -56,6 +57,7 @@
   .fenetre {
     width: min(520px, 90vw);
     max-height: 85vh;
+    outline: none;
     padding: 20px;
     display: flex;
     flex-direction: column;

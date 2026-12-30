@@ -6,6 +6,7 @@
   import Aide from "@qcm/commun/Aide.svelte";
   import BoutonAide from "@qcm/commun/BoutonAide.svelte";
   import Confirmation from "@qcm/commun/Confirmation.svelte";
+  import { horsPage } from "@qcm/commun/horsPage";
   import Resultat from "@qcm/commun/Resultat.svelte";
   import texteAide from "./aide.md?raw";
   import SerieEnCours from "@qcm/commun/Serie.svelte";
@@ -125,7 +126,8 @@
   });
 </script>
 
-<div class={["application", { ipad: info?.systeme === "ios" }]}>
+<!-- Le rôle compte : sans lui, les WebView d'Android oublient de décrire ce qui s'ajoute directement ici. -->
+<div class={["application", { ipad: info?.systeme === "ios" }]} role="group">
   <header class="barre">
     <h1>QCM Candidat</h1>
     {#if info?.paquet && !enSerie}
@@ -142,7 +144,7 @@
   {#if aide}<Aide titre="Aide du QCM Candidat" texte={texteAide} onFermer={() => (aide = false)} />{/if}
 
   {#if erreur && !installation}<p class="erreur bandeau">{erreur}</p>{/if}
-  {#if message}<p class="succes bandeau">{message}</p>{/if}
+  {#if message}<p class="succes bandeau" role="status">{message}</p>{/if}
 
   <main>
     {#if info === null}
@@ -194,7 +196,7 @@
 {/if}
 
 {#if installation}
-  <div class="voile">
+  <div class="voile" {@attach horsPage}>
     <form class="carte dialogue" onsubmit={installer}>
       <h2>Installer le paquet</h2>
       <p class="chemin">{nomFichier(installation.chemin)}</p>

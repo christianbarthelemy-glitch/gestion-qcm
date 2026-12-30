@@ -1,7 +1,12 @@
 //! Logiciel Concepteur : commandes appelées par l'interface.
 
+#[cfg(target_os = "android")]
+mod android;
 mod bases;
 mod dto;
+mod fichiers;
+#[cfg(target_os = "ios")]
+mod ios;
 mod paquet;
 mod pdf;
 mod reglages;
@@ -33,14 +38,17 @@ struct EtatTest(Mutex<Option<Passation>>);
 type Reponse<T> = Result<T, ErreurApi>;
 
 impl Etat {
-    fn bases(&self) -> Reponse<std::sync::MutexGuard<'_, Bases>> {
+    pub(crate) fn bases(&self) -> Reponse<std::sync::MutexGuard<'_, Bases>> {
         self.0
             .lock()
             .map_err(|_| ErreurApi::simple("Erreur interne : bases verrouillées."))
     }
 
     /// Action sur toutes les bases ouvertes.
-    fn avec_bases<T>(&self, action: impl FnOnce(&mut Bases) -> Reponse<T>) -> Reponse<T> {
+    pub(crate) fn avec_bases<T>(
+        &self,
+        action: impl FnOnce(&mut Bases) -> Reponse<T>,
+    ) -> Reponse<T> {
         let mut bases = self.bases()?;
         action(&mut bases)
     }
@@ -61,7 +69,7 @@ pub(crate) struct InfoBase {
     questions: usize,
 }
 
-fn nom_fichier(chemin: &Path) -> String {
+pub(crate) fn nom_fichier(chemin: &Path) -> String {
     chemin
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -151,7 +159,11 @@ fn chemins_de_demarrage(app: &AppHandle) -> (Vec<PathBuf>, usize) {
         .and_then(|f| fs::read_to_string(f).ok())
         .and_then(|t| serde_json::from_str(&t).ok());
     if let Some(memo) = memo {
-        let chemins: Vec<PathBuf> = memo.chemins.iter().map(PathBuf::from).collect();
+        let chemins: Vec<PathBuf> = memo
+            .chemins
+            .iter()
+            .map(|c| fichiers::retrouver(app, PathBuf::from(c)))
+            .collect();
         let travail = chemins.get(memo.travail).cloned();
         let existants: Vec<PathBuf> = chemins.into_iter().filter(|p| p.is_file()).collect();
         let rang = travail
@@ -160,6 +172,9 @@ fn chemins_de_demarrage(app: &AppHandle) -> (Vec<PathBuf>, usize) {
         if !existants.is_empty() {
             return (existants, rang);
         }
+    }
+    if cfg!(mobile) {
+        return (fichiers::base_par_defaut(app).into_iter().collect(), 0);
     }
     let derniere = fichier_derniere_base(app)
         .and_then(|f| fs::read_to_string(f).ok())
@@ -518,12 +533,23 @@ fn abandonner_test(test: State<'_, EtatTest>) -> Reponse<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let constructeur = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    #[cfg(mobile)]
+    let constructeur = constructeur.plugin(tauri_plugin_fs::init());
+    #[cfg(target_os = "android")]
+    let constructeur = constructeur.plugin(android::init());
+    constructeur
         .manage(Etat::default())
         .manage(EtatTest::default())
         .setup(|app| {
             let handle = app.handle().clone();
+            // Android n'a pas de dossier temporaire commun : SQLite et la fusion de bases
+            // utilisent celui de l'application.
+            #[cfg(mobile)]
+            if let Ok(cache) = app.path().app_cache_dir() {
+                let _ = fs::create_dir_all(&cache);
+                std::env::set_var("TMPDIR", cache);
+            }
             let (chemins, travail) = chemins_de_demarrage(&handle);
             let etat = app.state::<Etat>();
             for chemin in chemins {
@@ -577,6 +603,16 @@ pub fn run() {
             pdf::tirer_pdf,
             pdf::generer_pdf,
             pdf::corriger_pdf,
+            fichiers::systeme,
+            fichiers::nouveau_fichier,
+            fichiers::dossier_des_bases,
+            fichiers::bases_appareil,
+            fichiers::importer_bases,
+            fichiers::effacer_base,
+            fichiers::renommer_base,
+            fichiers::publier_fichiers,
+            fichiers::publier_base,
+            fichiers::partager,
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer le Concepteur");

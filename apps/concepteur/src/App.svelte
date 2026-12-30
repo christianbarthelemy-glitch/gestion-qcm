@@ -1,23 +1,25 @@
 <script lang="ts">
   // Fenêtre principale du Concepteur.
   import { onMount } from "svelte";
-  import { open, save } from "@tauri-apps/plugin-dialog";
-  import { chargerDossiers, dossiers, proposer } from "./lib/dossiers.svelte";
+  import { appareil, ecouterRetour, reconnaitreAppareil, surRetour } from "./lib/appareil.svelte";
+  import { chargerDossiers } from "./lib/dossiers.svelte";
+  import { choisirBases, enregistrerSous, sansExtension } from "./lib/fichiers.svelte";
+  import { derniere } from "./lib/filtres.svelte";
   import { api, enErreur, type Domaine, type InfoBase, type Resume } from "./lib/api";
   import Aide from "@qcm/commun/Aide.svelte";
   import BoutonAide from "@qcm/commun/BoutonAide.svelte";
   import texteAide from "./aide.md?raw";
   import Bases from "./lib/Bases.svelte";
   import Bilan from "./lib/Bilan.svelte";
+  import Confirmation from "@qcm/commun/Confirmation.svelte";
   import Domaines from "./lib/Domaines.svelte";
   import EditeurQuestion from "./lib/EditeurQuestion.svelte";
+  import FenetreFichiers from "./lib/FenetreFichiers.svelte";
   import ListeQuestions from "./lib/ListeQuestions.svelte";
   import Paquet from "./lib/Paquet.svelte";
   import Pdf from "./lib/Pdf.svelte";
   import Reglages from "./lib/Reglages.svelte";
   import Tester from "./lib/passation/Tester.svelte";
-
-  const FILTRES = [{ name: "Base de QCM", extensions: ["db"] }];
 
   let bases = $state<InfoBase[]>([]);
   /** Base de travail. */
@@ -32,6 +34,10 @@
   /** `undefined` : pas d'édition en cours ; `null` : nouvelle question. */
   let edition = $state<number | null | undefined>(undefined);
   let erreur = $state("");
+  /** Petit écran : la colonne « Bases et domaines » prend la place des questions. */
+  let voirBases = $state(false);
+  let confirmerFermeture = $state(false);
+  const colonneVisible = $derived(!appareil.petit || (voirBases && edition === undefined));
 
   const nombres = $derived.by(() => {
     const m = new Map<number, number>();
@@ -70,9 +76,7 @@
 
   /** Ouvre une ou plusieurs bases (Ctrl + clic) ; celles déjà ouvertes le restent. */
   async function ouvrirBase() {
-    const choix = await open({ title: "Ouvrir une ou plusieurs bases de QCM", filters: FILTRES, multiple: true, defaultPath: proposer(dossiers.dossier_bases) });
-    const chemins = Array.isArray(choix) ? choix : typeof choix === "string" ? [choix] : [];
-    for (const chemin of chemins) await utiliser(chemin);
+    for (const chemin of await choisirBases("Ouvrir une ou plusieurs bases de QCM")) await utiliser(chemin);
   }
 
   /** Dernières bases retirées de la liste, tant qu'on peut encore annuler. */
@@ -114,9 +118,7 @@
   const choisirTravail = (uid: number) => changerBases(() => api.choisirBaseTravail(uid));
 
   async function nouvelleBase() {
-    let chemin = await save({ title: "Créer une nouvelle base de QCM", filters: FILTRES, defaultPath: proposer(dossiers.dossier_bases, "banque-qcm.db") });
-    if (chemin && !chemin.toLowerCase().endsWith(".db")) chemin += ".db";
-    await utiliser(chemin);
+    await utiliser(await enregistrerSous("base", "Créer une nouvelle base de QCM", "banque-qcm.db"));
   }
 
   function fermerEdition() {
@@ -125,25 +127,40 @@
     recharger();
   }
 
+  function ouvrirQuestion(id: number | null) {
+    derniere.id = id;
+    edition = id;
+  }
+
+  // Bouton « Retour » d'Android, du moins prioritaire au plus prioritaire.
+  ecouterRetour();
+  surRetour(() => onglet !== "questions", () => (onglet = "questions"));
+  surRetour(() => appareil.petit && voirBases && onglet === "questions" && edition === undefined, () => (voirBases = false));
+  surRetour(() => edition !== undefined, () => (confirmerFermeture = true));
+  surRetour(() => confirmerFermeture, () => (confirmerFermeture = false));
+  surRetour(() => aide, () => (aide = false));
+
   onMount(async () => {
     await chargerDossiers();
+    await reconnaitreAppareil();
     bases = await api.bases();
     if (bases.length) await recharger();
   });
 </script>
 
-<div class="application">
+<!-- Le rôle compte : sans lui, les WebView d'Android oublient de décrire ce qui s'ajoute directement ici. -->
+<div class="application" role="group">
   <header class="barre">
-    <h1>QCM Concepteur</h1>
+    <h1>{appareil.petit && base ? sansExtension(base.nom) : "QCM Concepteur"}</h1>
     <nav class="onglets" aria-label="Sections">
       <button class={{ actif: onglet === "questions" }} onclick={() => (onglet = "questions")}>Questions</button>
       <button class={{ actif: onglet === "bilan" }} onclick={() => { onglet = "bilan"; edition = undefined; }}>Bilan</button>
-      <button class={{ actif: onglet === "tester" }} onclick={() => { onglet = "tester"; edition = undefined; }}>Tester comme un candidat</button>
+      <button class={{ actif: onglet === "tester" }} onclick={() => { onglet = "tester"; edition = undefined; }}>{appareil.petit ? "Tester" : "Tester comme un candidat"}</button>
       <button class={{ actif: onglet === "pdf" }} onclick={() => { onglet = "pdf"; edition = undefined; }}>PDF</button>
-      <button class={{ actif: onglet === "paquet" }} onclick={() => { onglet = "paquet"; edition = undefined; }}>Paquet candidat</button>
+      <button class={{ actif: onglet === "paquet" }} onclick={() => { onglet = "paquet"; edition = undefined; }}>{appareil.petit ? "Paquet" : "Paquet candidat"}</button>
     </nav>
     <div class="base">
-      {#if base}
+      {#if base && !appareil.petit}
         <span class="discret" title={bases.map((b) => b.chemin).join("\n")}>
           {bases.length > 1 ? "Bases" : "Base"} : <strong>{base.nom}</strong>{#if bases.length > 1}{" "}et {bases.length - 1} autre{bases.length > 2 ? "s" : ""}{/if}
         </span>
@@ -190,16 +207,24 @@
     <main class="seul">{#key resumes}<Bilan />{/key}</main>
   {:else}
     <main class="questions">
+      {#if appareil.petit && edition === undefined}
+        <div class="bascule" role="group" aria-label="Affichage">
+          <button class={{ actif: !voirBases }} aria-pressed={!voirBases} onclick={() => (voirBases = false)}>Liste</button>
+          <button class={{ actif: voirBases }} aria-pressed={voirBases} onclick={() => (voirBases = true)}>Bases et domaines</button>
+        </div>
+      {/if}
+      {#if colonneVisible}
       <div class="gauche">
         <Bases {bases} onOuvrir={ouvrirBase} onNouvelle={nouvelleBase} onRetirer={retirerBases} onTravail={choisirTravail} />
         <Domaines
           {domaines}
           {nombres}
           selection={domaineChoisi}
-          onSelectionner={(id) => { domaineChoisi = id; }}
+          onSelectionner={(id) => { domaineChoisi = id; voirBases = false; }}
           onModifie={recharger}
         />
       </div>
+      {/if}
       {#if edition !== undefined}
         <EditeurQuestion
           id={edition}
@@ -210,19 +235,31 @@
           numero={resumes.find((r) => r.id === edition)?.numero ?? null}
           onTermine={fermerEdition}
         />
-      {:else}
+      {:else if !appareil.petit || !voirBases}
         <ListeQuestions
           {resumes}
           {domaines}
           {domaineChoisi}
           {bases}
           onDomaine={(id) => (domaineChoisi = id)}
-          onNouvelle={() => (edition = null)}
-          onModifier={(id) => (edition = id)}
+          onNouvelle={() => ouvrirQuestion(null)}
+          onModifier={ouvrirQuestion}
           onModifie={recharger}
         />
       {/if}
     </main>
+  {/if}
+
+  <FenetreFichiers />
+
+  {#if confirmerFermeture}
+    <Confirmation
+      titre="Fermer sans enregistrer ?"
+      message="Ce que vous avez modifié dans cette question sera perdu."
+      libelle="Fermer"
+      onConfirmer={() => { confirmerFermeture = false; fermerEdition(); }}
+      onAnnuler={() => (confirmerFermeture = false)}
+    />
   {/if}
 
   {#if retirees}

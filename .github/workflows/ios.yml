@@ -1,0 +1,143 @@
+name: iPhone et iPad
+
+# Fabrique le Candidat ou le Concepteur pour iPhone et iPad, puis l'essaie sur des appareils simulés.
+# Le .ipa n'est pas signé : chacun le signe avec son compte Apple en l'installant (iloader).
+on:
+  workflow_call:
+    inputs:
+      appli:
+        description: candidat ou concepteur (dossier de apps/)
+        type: string
+        required: true
+      suffixe:
+        description: fin du nom du fichier .ipa
+        type: string
+        required: true
+      icone:
+        description: image de l'icône, dans src-tauri/icons
+        type: string
+        required: true
+      couleur:
+        description: fond de l'icône
+        type: string
+        required: true
+      essai:
+        description: script d'essai, dans apps/<appli>/essais
+        type: string
+        required: true
+      appareils:
+        description: modèles simulés pour l'essai, en liste JSON
+        type: string
+        required: true
+      mac:
+        description: image de Mac chez GitHub ; « macos-26 » (ARM) marche aussi, plus vite, mais manque souvent
+        type: string
+        default: macos-26-intel
+
+jobs:
+  ipa:
+    # Faute de Mac ARM libre, GitHub annule le travail après 15 min : d'où les Mac Intel.
+    runs-on: ${{ inputs.mac }}
+    env:
+      # Un cœur reste libre : occupé en entier, le Mac Intel perd parfois le contact avec GitHub.
+      CARGO_BUILD_JOBS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Homebrew n'a plus de paquets tout prêts pour les Mac Intel et compilerait ces outils
+      # pendant une demi-heure. idevicesyslog ne sert qu'avec un appareil branché, mais Tauri l'exige.
+      - name: Outils de Tauri pour iOS
+        run: |
+          mkdir -p "$RUNNER_TEMP/outils" && cd "$RUNNER_TEMP/outils"
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip
+          printf '#!/bin/sh\nexit 0\n' > xcodegen/bin/idevicesyslog
+          chmod +x xcodegen/bin/*
+          echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
+      # Le projet Xcode n'a aucune retouche : il est refait à chaque fois à partir de la
+      # configuration de Tauri (tauri.conf.json, Info.ios.plist).
+      - name: Projet Xcode et icône
+        working-directory: apps/${{ inputs.appli }}
+        run: |
+          npm run tauri ios init -- --ci
+          npm run tauri icon -- "src-tauri/icons/${{ inputs.icone }}" --ios-color "${{ inputs.couleur }}"
+      - name: Application (.ipa)
+        working-directory: apps/${{ inputs.appli }}
+        run: |
+          npm run tauri ios build -- --ci --no-sign --target aarch64
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          nom=$(node -p "require('./src-tauri/tauri.conf.json').productName.replace(' ', '.')")
+          mkdir -p ../../livrables
+          cp "$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)" "../../livrables/${nom}_${version}_${{ inputs.suffixe }}.ipa"
+      - name: Application pour le simulateur
+        working-directory: apps/${{ inputs.appli }}
+        run: |
+          # Sans optimisation, bien plus vite fabriqué ; le .ipa, lui, est optimisé.
+          # Sur Mac Intel, Xcode prend parfois l'iPhone réel pour cible : le projet, qui ne sert plus
+          # au .ipa, est réservé au simulateur.
+          sed -i '' 's/SDKROOT = iphoneos;/SDKROOT = iphonesimulator; SUPPORTED_PLATFORMS = iphonesimulator;/' \
+            src-tauri/gen/apple/*.xcodeproj/project.pbxproj
+          grep -q 'SUPPORTED_PLATFORMS = iphonesimulator;' src-tauri/gen/apple/*.xcodeproj/project.pbxproj
+          npm run tauri ios build -- --ci --no-sign --debug --target "$([ "$(uname -m)" = arm64 ] && echo aarch64-sim || echo x86_64)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installeur-ios-${{ inputs.appli }}
+          path: livrables/*.ipa
+          if-no-files-found: error
+      # En archive : un artefact perd sinon le droit d'exécuter les fichiers.
+      - run: |
+          appli=$(find apps/${{ inputs.appli }}/src-tauri/gen/apple/build/{arm64-sim,x86_64} -maxdepth 1 -name '*.app' 2>/dev/null | head -1)
+          tar -chf simulateur.tar -C "$(dirname "$appli")" "$(basename "$appli")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulateur-ios-${{ inputs.appli }}
+          path: simulateur.tar
+          if-no-files-found: error
+
+  # Un Mac par appareil : enchaînés sur le même, les essais finissaient par dépasser les délais.
+  essai:
+    name: essai (${{ matrix.appareil }})
+    needs: ipa
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        appareil: ${{ fromJSON(inputs.appareils) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: XcodeGen
+        run: |
+          mkdir -p "$RUNNER_TEMP/outils" && cd "$RUNNER_TEMP/outils"
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip
+          chmod +x xcodegen/bin/*
+          echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulateur-ios-${{ inputs.appli }}
+      # Tout ce qui charge le Mac se fait avant d'allumer l'appareil simulé.
+      - name: Préparation
+        run: |
+          mkdir simulateur && tar -xf simulateur.tar -C simulateur
+          cargo build -q -p qcm-paquet --example essai_android
+          sudo mdutil -a -i off || true
+      - name: Essai
+        run: |
+          "apps/${{ inputs.appli }}/essais/${{ inputs.essai }}" \
+            "$(find "$PWD/simulateur" -maxdepth 2 -name '*.app' | head -1)" "${{ matrix.appareil }}" "captures/${{ matrix.appareil }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-ios-${{ inputs.appli }}-${{ matrix.appareil }}
+          path: captures

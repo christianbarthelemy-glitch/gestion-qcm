@@ -9,9 +9,10 @@ use qcm_interface::{CritereDto, ErreurApi, ImageDto, TypeDto};
 use qcm_pdf::{corrige, lire_copie, sujet, CopiePdf, EnTete};
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::bases::{decoder, global, Bases};
+use crate::fichiers::lire_choisi;
 use crate::{Etat, Reponse};
 
 const PARAMETRE_EN_TETE: &str = "pdf_en_tete";
@@ -211,16 +212,17 @@ fn corriger_copie(bases: &Bases, copie: CopiePdf) -> Reponse<PdfCorrige> {
 }
 
 /// Corrige des sujets PDF remplis par les candidats.
-#[tauri::command]
-pub fn corriger_pdf(etat: State<'_, Etat>, chemins: Vec<String>) -> Vec<PdfCorrige> {
+#[tauri::command(async)]
+pub fn corriger_pdf(
+    app: AppHandle,
+    etat: State<'_, Etat>,
+    chemins: Vec<String>,
+) -> Vec<PdfCorrige> {
     chemins
         .into_iter()
         .map(|chemin| {
-            let fichier = Path::new(&chemin)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| chemin.clone());
-            let resultat = fs::read(&chemin)
+            let (fichier, octets) = lire_choisi(&app, &chemin);
+            let resultat = octets
                 .map_err(|e| ErreurApi::simple(format!("Impossible de lire le fichier : {e}")))
                 .and_then(|o| corriger_un(&etat, &o));
             match resultat {

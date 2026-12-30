@@ -11,10 +11,17 @@ final class EssaiCandidat: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Seule la première erreur compte : décrire une application arrêtée en provoque une autre.
+    var echec = false
+
     override func record(_ issue: XCTIssue) {
-        capture("echec")
-        try? "\(issue.compactDescription)\n\(app.debugDescription)"
-            .write(to: captures.appendingPathComponent("echec.txt"), atomically: true, encoding: .utf8)
+        if !echec {
+            echec = true
+            capture("echec")
+            let ecran = app.state == .runningForeground ? app.debugDescription : "application arrêtée"
+            try? "\(issue.compactDescription)\n\(ecran)"
+                .write(to: captures.appendingPathComponent("echec.txt"), atomically: true, encoding: .utf8)
+        }
         super.record(issue)
     }
 
@@ -40,26 +47,65 @@ final class EssaiCandidat: XCTestCase {
         e.tap()
     }
 
+    /// Touche le champ et attend le clavier, lent à venir sur un appareil simulé chargé.
+    func ouvrirClavier(_ champ: XCUIElement) {
+        for _ in 0..<4 {
+            champ.tap()
+            if app.keyboards.firstMatch.waitForExistence(timeout: 5) { return }
+        }
+    }
+
+    func points(_ champ: XCUIElement, _ nombre: Int) -> Bool {
+        for _ in 0..<15 {
+            if (champ.value as? String ?? "").count == nombre { return true }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        return false
+    }
+
     func valider(_ motDePasse: String) {
         let champ = app.secureTextFields.firstMatch
         XCTAssert(champ.waitForExistence(timeout: 20), "le mot de passe n'est pas demandé")
-        champ.tap()
-        champ.typeText(motDePasse)
-        app.buttons["Installer"].tap()
+        let installer = app.buttons["Installer"]
+        // Sur un Mac chargé, les lettres arrivent avec du retard ou se perdent : on attend autant de
+        // points que de lettres, et on recommence s'il en manque.
+        for _ in 0..<4 {
+            ouvrirClavier(champ)
+            champ.typeText(motDePasse)
+            if points(champ, motDePasse.count) { break }
+            let ecrits = (champ.value as? String ?? "").count
+            champ.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: ecrits))
+        }
+        installer.tap()
+    }
+
+    /// Touche le premier de ces éléments qui est à l'écran et pas déjà choisi. Tout se lit sur une
+    /// seule photo de l'écran : pendant une animation, l'élément peut disparaître d'un appel à l'autre.
+    func avancer(_ etapes: [XCUIElement]) {
+        let ecran = app.frame
+        for e in etapes {
+            guard e.exists, let photo = try? e.snapshot(), !photo.isSelected else { continue }
+            let milieu = CGPoint(x: photo.frame.midX, y: photo.frame.midY)
+            guard photo.frame.width > 1, ecran.contains(milieu) else { continue }
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: milieu.x - ecran.minX, dy: milieu.y - ecran.minY)).tap()
+            return
+        }
     }
 
     /// Le paquet est dans le dossier de l'application : Sur mon iPad › QCM Candidat.
     func choisir(_ fichier: String, bouton: String) {
         toucher(bouton)
         let paquet = element(fichier, .cell)
-        for etape in ["Sur mon iPad", "QCM Candidat"] where !paquet.waitForExistence(timeout: 4) {
-            let e = element(etape, .cell)
-            if e.waitForExistence(timeout: 4) { e.tap() }
+        // Le sélecteur met parfois plusieurs secondes à apparaître : on avance d'une étape par tour.
+        let etapes = [element("QCM Candidat", .cell), element("Sur mon iPad", .cell)]
+        for _ in 0..<20 where !paquet.waitForExistence(timeout: 4) {
+            avancer(etapes)
         }
         XCTAssert(paquet.waitForExistence(timeout: 10), "\(fichier) n'est pas dans le sélecteur")
         capture("selecteur-\(fichier)")
         paquet.tap()
-        if !app.secureTextFields.firstMatch.waitForExistence(timeout: 5) {
+        if !app.secureTextFields.firstMatch.waitForExistence(timeout: 10) {
             let ouvrir = app.buttons["Ouvrir"]
             if ouvrir.exists { ouvrir.tap() }
         }
@@ -108,7 +154,7 @@ final class EssaiCandidat: XCTestCase {
         valider(motDePasse)
         trouver("Paquet n° 1 installé", delai: 30)
         let nom = app.textFields.element(boundBy: 0)
-        nom.tap()
+        ouvrirClavier(nom)
         nom.typeText("Dupont")
         let prenom = app.textFields.element(boundBy: 1)
         prenom.tap()

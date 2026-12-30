@@ -1,8 +1,13 @@
 name: Android
 
-# Fabrique l'APK du Candidat, puis l'essaie sur un téléphone et une tablette simulés.
+# Fabrique l'APK du Candidat ou du Concepteur, puis l'essaie sur un téléphone et une tablette simulés.
 on:
   workflow_call:
+    inputs:
+      appli:
+        description: candidat ou concepteur (dossier de apps/)
+        type: string
+        required: true
 
 jobs:
   apk:
@@ -38,9 +43,9 @@ jobs:
             echo "storeFile=$RUNNER_TEMP/cle.p12"
             echo "storePassword=$MOT_DE_PASSE"
             echo "keyAlias=qcm"
-          } > apps/candidat/src-tauri/gen/android/keystore.properties
-      - name: APK du Candidat
-        working-directory: apps/candidat
+          } > apps/${{ inputs.appli }}/src-tauri/gen/android/keystore.properties
+      - name: APK
+        working-directory: apps/${{ inputs.appli }}
         run: |
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           # Maven Central refuse parfois les téléchargements de Gradle (429) : on réessaie plus tard.
@@ -50,17 +55,18 @@ jobs:
             sleep $((essai * 60))
           done
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          nom=$(node -p "require('./src-tauri/tauri.conf.json').productName.replace(' ', '.')")
           sorties=src-tauri/gen/android/app/build/outputs/apk/universal/release
           ls -la "$sorties"
           mkdir -p ../../livrables
           if [ -f "$sorties/app-universal-release.apk" ]; then
-            cp "$sorties/app-universal-release.apk" "../../livrables/QCM.Candidat_${version}_android.apk"
+            cp "$sorties/app-universal-release.apk" "../../livrables/${nom}_${version}_android.apk"
           else
-            cp "$sorties/app-universal-release-unsigned.apk" "../../livrables/QCM.Candidat_${version}_android-non-signe.apk"
+            cp "$sorties/app-universal-release-unsigned.apk" "../../livrables/${nom}_${version}_android-non-signe.apk"
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: installeur-android
+          name: installeur-android-${{ inputs.appli }}
           path: livrables/*.apk
           if-no-files-found: error
 
@@ -85,7 +91,7 @@ jobs:
           python-version: "3.12"
       - uses: actions/download-artifact@v4
         with:
-          name: installeur-android
+          name: installeur-android-${{ inputs.appli }}
           path: livrables
       # Un APK non signé ne s'installe pas : on lui donne une clé jetable pour l'essai.
       - name: Préparation
@@ -110,9 +116,9 @@ jobs:
           cores: 4
           ram-size: 4096M
           profile: ${{ matrix.profil }}
-          script: python apps/candidat/essais/android.py essai.apk captures
+          script: python apps/${{ inputs.appli }}/essais/android.py essai.apk captures
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: captures-android-${{ matrix.appareil }}
+          name: captures-android-${{ inputs.appli }}-${{ matrix.appareil }}
           path: captures

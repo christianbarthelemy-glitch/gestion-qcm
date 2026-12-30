@@ -1,14 +1,16 @@
-//! Outil des essais Android et iPad (.github/workflows/android.yml et ipad.yml).
+//! Outil des essais Android et iPad (.github/workflows/android.yml et ios.yml).
 //!
 //! `creer DOSSIER` : un paquet d'entraînement, un paquet d'examen et leurs corrigés.
 //! `corriger CORRIGE COPIE` : ouvre une copie d'examen comme le Concepteur et affiche le score.
+//! `base FICHIER` : une base de questions à importer dans le Concepteur.
+//! `verifier PAQUET` : ouvre un paquet du Concepteur comme le Candidat et compte ses questions.
 
 use std::error::Error;
 use std::path::Path;
 use std::{env, fs};
 
-use qcm_core::{Domaine, ModeCorrection, Question, Reglages, Reponse, TypeQuestion};
-use qcm_paquet::{corriger, exporter, Copie, Corrige, OptionsExport, TypePaquet};
+use qcm_core::{Base, Domaine, ModeCorrection, Question, Reglages, Reponse, TypeQuestion};
+use qcm_paquet::{corriger, exporter, Copie, Corrige, OptionsExport, PaquetOuvert, TypePaquet};
 
 const MOT_DE_PASSE: &str = "essai-android";
 
@@ -74,6 +76,20 @@ fn creer(dossier: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn base(fichier: &Path) -> Result<(), Box<dyn Error>> {
+    if fichier.exists() {
+        fs::remove_file(fichier)?;
+    }
+    let mut base = Base::ouvrir(fichier)?;
+    let domaine = base.creer_domaine("Réseaux", "")?.id;
+    for mut q in questions() {
+        q.id = None;
+        q.domaine_id = domaine;
+        base.creer_question(&q)?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
@@ -88,6 +104,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             );
             Ok(())
         }
-        _ => Err("usage : essai_android creer DOSSIER | corriger CORRIGE COPIE".into()),
+        ["base", fichier] => base(Path::new(fichier)),
+        ["verifier", paquet] => {
+            let paquet = PaquetOuvert::ouvrir(&fs::read(paquet)?, MOT_DE_PASSE)?;
+            println!("{} questions", paquet.nombre_questions());
+            Ok(())
+        }
+        _ => Err("usage : essai_android creer DOSSIER | corriger CORRIGE COPIE | base FICHIER | verifier PAQUET".into()),
     }
 }
