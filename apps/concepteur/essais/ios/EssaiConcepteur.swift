@@ -240,6 +240,9 @@ final class EssaiConcepteur: XCTestCase {
         capture("06-sujet")
         toucher("Envoyer le sujet")
         fermerPartage("07-partage")
+        // La feuille refermée ne doit rien laisser devant l'application.
+        toucher("Questions")
+        trouver("Toutes les questions")
     }
 
     func test3Paquet() {
