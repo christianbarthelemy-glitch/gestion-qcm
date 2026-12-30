@@ -1,0 +1,145 @@
+# PROVISOIRE : comment présenter la feuille de partage sur iPhone avec iOS 26.
+name: provisoire
+on:
+  push:
+    paths: [.github/workflows/provisoire.yml]
+jobs:
+  partage:
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim, x86_64-apple-ios
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Homebrew n'a plus de paquets tout prêts pour les Mac Intel et compilerait ces outils
+      # pendant une demi-heure. idevicesyslog ne sert qu'avec un appareil branché, mais Tauri l'exige.
+      - name: Outils de Tauri pour iOS
+        run: |
+          mkdir -p "$RUNNER_TEMP/outils" && cd "$RUNNER_TEMP/outils"
+          curl -fsSL -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c
+          unzip -q xcodegen.zip
+          printf '#!/bin/sh\nexit 0\n' > xcodegen/bin/idevicesyslog
+          chmod +x xcodegen/bin/*
+          echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
+      # Le projet Xcode n'a aucune retouche : il est refait à chaque fois à partir de la
+      # configuration de Tauri (tauri.conf.json, Info.ios.plist).
+      - name: Projet Xcode et icône
+        working-directory: apps/concepteur
+        run: |
+          npm run tauri ios init -- --ci
+          npm run tauri icon -- "src-tauri/icons/mobile.png" --ios-color "#1E7A46"
+      - name: Mesures
+        run: echo H4sIAHBuNGsC/7VW23LbNhB911es1alNRhJlS5Ed05fGzaXJtEk8Vi4PngwHIpcSYhLgAKCU1NK/9DX5Df9YF9TFlCylbjvRA8XL4mCxe/bsRjyOodHocwOsybJMN0MpQswM5qqpVdgwLFfc3jW51J7S0LuXWYWLCD9Daxd32+0Dz4tZ+3AXD2Bvd3f/4cNKo9G4536VWq123z0fP4bGfrt+ADW6ttpAz1neg1hAxpRhfVQO4fiwfZZlL5iIEqxDOMCUC+3DewyPu0Zx0T91oXEKBbrvX6DOE3PsuKdwXYH5b3J0e89jIFSmkCeOCycnUOXnAymwWl5gf80m/MG41jdfEW7+AkwSbKQ331Lygr/pQmsfbr6GimmEhEGMOScDiJjQkAsIJRcQ0aedwkh4lUYZe2buaTSvZMSSc4UahWGGS9E1XxJ03r1c/8H3n0uVdgeIxj2q1MqgCRoYwgloE/k+iqHvD5lyqudnF2/PfntWdb1cjBTLAqmCCGNGcXJWISg4Q9iimCiOwkZk6esP83yyxgubmRgFGoVrHbGn1SEZ0ImHOXojorAcOa5HTAnMAIUzHo1hNHvftZaOO4/BnYPPEQWhyd6nsBXkPLjixvffvfxQIPg+F9x84GbwoYR4F8X+NiGwJJGhk5rUra9fuF2caM3HTf6G5O+7l+85jp5IYZSk1CjfFzgqdlmzSNjMXUhpltc4XZmisx2669ek7Ap/xy9nInrPNe9RltfZFcRLMfX9WKo+Gkesswq9bEqNZQ8CJnjKDEZBKNOMzka8cbZndKuDUTldX1OhrsNUaHIl7rDq9pbKlwqViGWDVpy1lxMuCcCC0ZnM5BBVmbel+Lhr5KGbK+DnLKqXFQC1IQFAKPDBB20VISM5MBDtMEFi0KeDJDskQgkPi21A7zClbr4Z9Cp3MmxYATsleU/mItJEcs3/xKNCQQ869TbUDvfqrcMfqKDhNBKk5f8/e9OMuBVb9pXazOGUtlV3/XXnpW9DQd8oDnT1wkSKWw4WvDMDhYz+dcZGwkkplTAel4WDkr9RGbkOUE2TXPsur0pKtbxrgpg501c8Ja17mqsit1QLSqaBxlA7e62l8rJHipf02mCaBREnR7xPxBinqvNPaLwsiqvlhcWCWPv+SHFDVRvXofrz+dPnjT3vYXWtxC3osE3Rq8MQw63L2DMy0AUBgkRq/YV2JZbKQI4ERo77cS3Sfzh1Z+nUNn2kDcEIe0OiUDDT7WrKuKi6y+FfOLDyekQqPAdwxhmdbLypRViBzIVmMcI1bD+wtl6xb1iqbS9kmoT6eFVJT4kRkw3Ka3y4QCpOitXx6+6skOBkva4vPCg6A4mk7lNwRLR1uf1gtVm8VYybZ2LIlRQpFRrF1r55Yj0Ki7oK3TrNFjpUPLPPHzf6aNm1kFuMViS/3CqzMWRFXGyPTCnk4+EYhl6sWGrb5gb8UYE/XVYCK5bO+/EMrujF/wAXzYshY2bg++d0/TWPp1xyVmr3xZtXz0pcnxfMUxnmNmi6mXrms6lubFO35UPyTe2KxGvLqV6byULIr2P/F/tUjCBwPaKn6uYBYrKJujO7ib2ZVKL7D/AJ791ngJ+azQb4R63DuNOhAb6914l3O+1/M8DPgO4zwM9Mbfvp0Oy+DzX796jUf1Qu7rbM+a9HQ7P2iNVD6m2U89nd0V3rSQW+Myf+dBnGfccwO2sEUoOd5aWuuh9Xxkmp7Viy6C/eoGgtBQ+X4N9cOfSyUs7pbT65GMorDKZrlTPrln2iB0ne4v3WZeVvztAtS6QNAAA= | base64 -D | gunzip | git apply
+      - name: Application pour le simulateur
+        working-directory: apps/concepteur
+        run: |
+          # Sans optimisation, bien plus vite fabriqué ; le .ipa, lui, est optimisé.
+          # Sur Mac Intel, Xcode prend parfois l'iPhone réel pour cible : le projet, qui ne sert plus
+          # au .ipa, est réservé au simulateur.
+          sed -i '' 's/SDKROOT = iphoneos;/SDKROOT = iphonesimulator; SUPPORTED_PLATFORMS = iphonesimulator;/' \
+            src-tauri/gen/apple/*.xcodeproj/project.pbxproj
+          grep -q 'SUPPORTED_PLATFORMS = iphonesimulator;' src-tauri/gen/apple/*.xcodeproj/project.pbxproj
+          npm run tauri ios build -- --ci --no-sign --debug --target "$([ "$(uname -m)" = arm64 ] && echo aarch64-sim || echo x86_64)"
+      - name: Petite application d'essai
+        run: |
+          mkdir -p E.app
+          cat > e.swift <<'S'
+          import UIKit
+          import WebKit
+          @main class D: UIResponder, UIApplicationDelegate {
+            var window: UIWindow?
+            var autre: UIWindow?
+            func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+              let v = CommandLine.arguments.last!
+              let w = UIWindow(frame: UIScreen.main.bounds); window = w
+              let c = UIViewController(); w.rootViewController = c
+              let web = WKWebView(frame: w.bounds); web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+              c.view.addSubview(web); web.loadHTMLString("<h1>\(v)</h1>", baseURL: nil)
+              w.makeKeyAndVisible()
+              DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                let f = FileManager.default.temporaryDirectory.appendingPathComponent("sujet.pdf")
+                try? UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { $0.beginPage() }.write(to: f)
+                let s = UIActivityViewController(activityItems: [f], applicationActivities: nil)
+                var de = c
+                func ancre(_ r: CGRect) {
+                  s.popoverPresentationController?.sourceView = web
+                  s.popoverPresentationController?.sourceRect = r
+                }
+                switch v {
+                case "centre": ancre(CGRect(x: 201, y: 437, width: 1, height: 1)); s.popoverPresentationController?.permittedArrowDirections = []
+                case "bas": ancre(CGRect(x: 0, y: web.bounds.height - 1, width: web.bounds.width, height: 1))
+                case "page": s.modalPresentationStyle = .pageSheet
+                case "forme": s.modalPresentationStyle = .formSheet
+                case "bouton": ancre(CGRect(x: 20, y: 255, width: 169, height: 44))
+                case "plein": s.modalPresentationStyle = .overFullScreen
+                case "fenetre":
+                  let n = UIWindow(frame: UIScreen.main.bounds); self.autre = n
+                  de = UIViewController(); n.rootViewController = de; n.makeKeyAndVisible()
+                default: break
+                }
+                de.present(s, animated: true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+                  let p = s.presentationController
+                  let t = "MESURE \(v) style \(s.modalPresentationStyle.rawValue) \(p.map { String(describing: type(of: $0)) } ?? "-") vue \(s.view.convert(s.view.bounds, to: nil)) conteneur \(p?.containerView?.bounds ?? .zero)"
+                  try? t.write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("m.txt"), atomically: true, encoding: .utf8)
+                }
+              }
+              return true
+            }
+          }
+          S
+          cat > E.app/Info.plist <<'P'
+          <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>fr.essai.partage</string><key>CFBundleExecutable</key><string>E</string>
+          <key>CFBundleName</key><string>E</string><key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1</string>
+          <key>LSRequiresIPhoneOS</key><true/><key>MinimumOSVersion</key><string>16.4</string>
+          <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+          <key>UILaunchStoryboardName</key><string>x</string></dict></plist>
+          P
+          xcrun -sdk iphonesimulator swiftc -parse-as-library -target "$(uname -m)-apple-ios16.4-simulator" e.swift -o E.app/E
+          cp -R E.app F.app
+          appli=$(find apps/concepteur/src-tauri/gen/apple/build/{arm64-sim,x86_64} -maxdepth 1 -name '*.app' 2>/dev/null | head -1)
+          plutil -p "$appli/Info.plist"
+          cp "$appli/Info.plist" F.app/Info.plist
+          cp -R "$appli"/*.storyboardc F.app/ || true
+          plutil -replace CFBundleIdentifier -string fr.essai.plist F.app/Info.plist
+          plutil -replace CFBundleExecutable -string E F.app/Info.plist
+          codesign -s - E.app; codesign -s - F.app
+          cp -R "$appli" R.app
+      - run: |
+          ID=$(xcrun simctl create essai "iPhone 17")
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b >/dev/null
+          xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLanguages -array fr-FR
+          xcrun simctl spawn "$ID" defaults write "Apple Global Domain" AppleLocale fr_FR
+          xcrun simctl shutdown "$ID"; xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b >/dev/null
+          for a in E F R; do xcrun simctl install "$ID" $a.app; done
+          essai() {
+            nom=$1 app=$2 v=$3; shift 3
+            M="$(xcrun simctl get_app_container "$ID" "$app" data)/Documents/m.txt"
+            rm -f "$M"
+            SIMCTL_CHILD_PARTAGE=$v xcrun simctl launch "$ID" "$app" "$@" $v || true
+            for _ in $(seq 60); do [ -f "$M" ] && break; sleep 2; done
+            sleep 1; echo "MESURE $nom $(cat "$M" || echo absente)"
+            xcrun simctl io "$ID" screenshot "$nom.png"
+            sips -Z 900 -s format jpeg -s formatOptions 60 "$nom.png" --out i.jpg >/dev/null
+            base64 -i i.jpg | tr -d '\n' | fold -w 4000 | sed "s/^/IMG $nom.png /"; echo
+            xcrun simctl terminate "$ID" "$app" || true
+          }
+          essai chaud fr.essai.partage forme
+          essai petite-forme fr.essai.partage forme
+          essai petite-rien fr.essai.partage rien
+          essai plist-forme fr.essai.plist forme
+          essai plist-rien fr.essai.plist rien
+          essai vraie-chaud fr.qcm.concepteur forme
+          essai vraie-forme fr.qcm.concepteur forme
+          essai vraie-rien fr.qcm.concepteur rien
+          essai vraie-fenetre fr.qcm.concepteur fenetre
+          essai vraie-anglais fr.qcm.concepteur forme -AppleLanguages "(en)"
